@@ -1,0 +1,523 @@
+"""Cup #37 thin-wall paper cup 5-finger sEMG bionic hand impedance-control simulator.
+
+Jingxing Zero-Point Racing (#77) | ZERO-POINT (《零点》) Open Simulation Archive
+Official Homepage: https://zp77book.github.io/
+
+Reproduces Volume IV, where Lin Yue (林越) lifts Cup #37 (37 号薄壁纸杯) filled
+9/10 with warm water using a five-finger surface-EMG (sEMG) bionic prosthetic hand.
+
+Physical Subsystems Modeled:
+    1. Stochastic surface EMG (sEMG) generator (band-limited MUAP carrier +
+       50 Hz powerline hum + electrode noise + motion artifact) and causal real-time
+       signal conditioning (IIR notch + 4th-order Butterworth bandpass + rectification
+       + low-pass envelope extraction).
+    2. Nonlinear thin-wall cylindrical paper cup elasticity with moisture-softened
+       local shell buckling threshold (F_buckle) and dynamic anti-slip lower bound
+       (F_slip_min) during vertical lift acceleration.
+    3. Forearm & shoulder micro-disturbances (4.8 Hz & 7.3 Hz physiological tremor +
+       transient shoulder posture micro-jolts + lateral wrist sway).
+    4. Five-finger synergy load-sharing (thumb opposition vs. index/middle/ring/pinky)
+       with 1000 Hz admittance-impedance closed-loop force control.
+    5. Free-surface fundamental sloshing mode + volume-conserving wall-squeeze water
+       level rise against the 9.0 mm (9/10 full) rim freeboard.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+from scipy import signal
+
+GRAVITY: float = 9.81
+FINGER_NAMES: tuple[str, str, str, str, str] = ("Thumb", "Index", "Middle", "Ring", "Pinky")
+# Opposing-thumb equilibrium: Thumb = 1.0 * F_n, sum(4 fingers) = 1.0 * F_n
+FINGER_LOAD_SHARES: np.ndarray = np.array([1.00, 0.35, 0.30, 0.20, 0.15], dtype=float)
+
+
+@dataclass(frozen=True)
+class Cup37Parameters:
+    """Biomechanical, cup-shell, fluid-slosh, and controller parameters for Cup #37."""
+
+    # Simulation timing
+    duration: float = 6.0             # Total grasp-lift-hold duration [s]
+    fs: float = 1000.0                # DSP & force control frequency [Hz]
+    seed: int = 77                    # Deterministic RNG seed (#77)
+
+    # Cup #37 geometry & 9/10 warm water payload
+    cup_mass: float = 0.005           # Empty thin-wall paper cup [kg]
+    water_mass: float = 0.225         # 225 mL warm water (9/10 of 250 mL) [kg]
+    cup_height: float = 0.090         # Cup height H [m]
+    fill_ratio: float = 0.90          # Nine-tenths full (freeboard = 9.0 mm)
+    cup_radius: float = 0.036         # Mean grip-zone radius R_c [m]
+    mu_finger: float = 0.58           # Silicone pad vs. warm paper friction [-]
+
+    # Thin-wall paper cup nonlinear elastic shell & buckling limit
+    f_buckle: float = 2.78            # Critical local buckling / crush force [N]
+    delta_crit: float = 0.00255       # Critical wall indentation at buckling [m] (2.55 mm)
+    c_cup: float = 12.0               # Viscoelastic wall damping [N*s/m]
+    post_buckle_stiff_ratio: float = 0.14  # Collapsed stiffness ratio after creasing
+
+    # Grasp, lift & forearm/shoulder disturbance timeline
+    t_contact_start: float = 0.35     # Fingers touch cup wall [s]
+    t_ramp_end: float = 1.15          # Target grip force reached [s]
+    t_lift_start: float = 1.30        # Vertical lift begins [s]
+    t_lift_end: float = 2.40          # Vertical lift finishes (0.14 m height) [s]
+    lift_height: float = 0.14         # Lift displacement [m]
+    f_target: float = 2.42            # Nominal safe clamping setpoint [N]
+
+    # Forearm / shoulder micro-disturbances
+    tremor_amp_m: float = 0.00024     # Residual-limb socket tremor amplitude [m] (0.24 mm)
+    tremor_f1_hz: float = 4.8         # Primary physiological tremor frequency [Hz]
+    tremor_f2_hz: float = 7.3         # Secondary tremor harmonic [Hz]
+    jolt1_time: float = 3.20          # First shoulder micro-jolt timestamp [s]
+    jolt1_amp_m: float = 0.00032      # Micro-jolt displacement impulse [m] (0.32 mm)
+    jolt2_time: float = 4.65          # Second forearm fatigue twitch [s]
+    jolt2_amp_m: float = -0.00028     # Micro-jolt displacement impulse [m] (-0.28 mm)
+    wrist_sway_acc_amp: float = 0.11  # Lateral wrist sway acceleration [m/s^2]
+
+    # Tactile sensor & tendon actuator dynamics
+    sensor_noise_std: float = 0.004   # Fingertip force sensor RMS noise [N]
+    tau_sensor: float = 0.002         # Sensor + conditioning lag [s]
+    tau_actuator: float = 0.004       # Coreless DC micro-motor tendon lag [s]
+    max_finger_vel: float = 0.065     # Tendon velocity saturation [m/s]
+
+    # Admittance-impedance closed-loop parameters (1000 Hz)
+    m_d: float = 0.008                # Virtual admittance inertia [kg]
+    b_d: float = 6.0                  # Virtual admittance damping [N*s/m]
+    k_d: float = 3.5                  # Gentle virtual centering stiffness [N/m]
+    kp_force: float = 1.50            # Direct impedance force error gain [-]
+    ki_force: float = 90.0            # Integral force tracking gain [1/s]
+    kd_force: float = 0.002           # Derivative force lead damping gain [s]
+
+    # Water sloshing & squeeze-rise coupling
+    slosh_zeta: float = 0.045         # Fundamental slosh damping ratio [-]
+    squeeze_level_gain: float = 1.35  # Water rise per unit radial indentation [m/m]
+    wall_slosh_coupling: float = 0.45 # Impulsive indentation-to-slosh coupling [-]
+
+    @property
+    def total_mass(self) -> float:
+        return self.cup_mass + self.water_mass
+
+    @property
+    def freeboard_m(self) -> float:
+        return self.cup_height * (1.0 - self.fill_ratio)
+
+    @property
+    def k1_shell(self) -> float:
+        """Linear shell stiffness coefficient k1 in F = k1*d - k3*d^3 peaking at (delta_crit, f_buckle)."""
+        return 1.5 * self.f_buckle / self.delta_crit
+
+    @property
+    def k3_shell(self) -> float:
+        """Cubic geometric softening coefficient k3 in F = k1*d - k3*d^3."""
+        return self.k1_shell / (3.0 * self.delta_crit ** 2)
+
+
+@dataclass
+class Cup37Result:
+    """Time-series trajectories and strict pass/fail metrics for Cup #37."""
+
+    mode_name: str
+    closed_loop: bool
+    t: np.ndarray
+    semg_raw: np.ndarray
+    semg_env: np.ndarray
+    f_ref: np.ndarray
+    f_contact: np.ndarray
+    f_meas: np.ndarray
+    f_fingers: np.ndarray            # (N, 5) individual finger normal forces
+    f_slip_min: np.ndarray
+    f_buckle_limit: np.ndarray
+    delta_wall_mm: np.ndarray
+    arm_disturbance_mm: np.ndarray
+    lift_z_m: np.ndarray
+    lift_az_mps2: np.ndarray
+    water_rise_mm: np.ndarray
+    slosh_mm: np.ndarray
+    freeboard_mm: float
+
+    # Key verification metrics (evaluated over active hold & lift steady window t >= t_lift_start)
+    steady_force_mean: float
+    steady_force_p2p: float          # Peak-to-peak contact force fluctuation [N]
+    steady_force_max_err: float      # Max |F_contact - F_ref| [N]
+    steady_force_rms_err: float      # RMS(F_contact - F_ref) [N]
+    max_contact_force: float
+    min_hold_force: float
+    min_margin_to_buckle: float
+    min_margin_to_slip: float
+    steady_indentation_mm: float
+    max_indentation_mm: float
+    max_water_rise_mm: float
+    buckled: bool
+    slipped: bool
+    spilled: bool
+
+
+def _generate_and_filter_semg(
+    t: np.ndarray, p: Cup37Parameters, rng: np.random.Generator
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Generate realistic noisy forearm sEMG and apply causal real-time filtering.
+
+    Returns
+    -------
+    intent_true : smooth normalized neuromuscular activation in [0, 1]
+    semg_raw    : noisy surface EMG voltage signal (normalized mV scale)
+    semg_env    : causally conditioned envelope in [0, ~1.2]
+    """
+    n = len(t)
+    fs = p.fs
+
+    # Smooth C2 neuromuscular activation profile from Lin Yue's residual forearm
+    intent_true = np.zeros(n, dtype=float)
+    mask_ramp = (t >= p.t_contact_start) & (t < p.t_ramp_end)
+    s = (t[mask_ramp] - p.t_contact_start) / (p.t_ramp_end - p.t_contact_start)
+    # Quintic minimum-jerk ramp
+    intent_true[mask_ramp] = 10.0 * s**3 - 15.0 * s**4 + 6.0 * s**5
+    intent_true[t >= p.t_ramp_end] = 1.0
+
+    # Subtle natural muscular recruitment modulation during lift-off & fatigue twitch
+    lift_mask = (t >= p.t_lift_start) & (t <= p.t_lift_end)
+    s_lift = (t[lift_mask] - p.t_lift_start) / (p.t_lift_end - p.t_lift_start)
+    intent_true[lift_mask] += 0.04 * np.sin(np.pi * s_lift)
+
+    # Stochastic MUAP carrier: white noise bandpass-filtered to 25-320 Hz
+    white = rng.normal(0.0, 1.0, size=n)
+    b_carr, a_carr = signal.butter(4, [25.0 / (0.5 * fs), 320.0 / (0.5 * fs)], btype="band")
+    carrier = signal.lfilter(b_carr, a_carr, white)
+    carrier /= max(float(np.std(carrier)), 1e-6)
+
+    # Multiplicative EMG signal + 50 Hz powerline hum + electrode baseline + motion artifact
+    hum_50hz = 0.22 * np.sin(2.0 * np.pi * 50.0 * t + 0.4)
+    baseline_noise = rng.normal(0.0, 0.045, size=n)
+    motion_artifact = (
+        0.16 * np.exp(-0.5 * ((t - p.jolt1_time) / 0.06) ** 2) * np.sin(2.0 * np.pi * 6.0 * t)
+        - 0.14 * np.exp(-0.5 * ((t - p.jolt2_time) / 0.06) ** 2) * np.sin(2.0 * np.pi * 7.0 * t)
+    )
+    semg_raw = intent_true * carrier + hum_50hz + baseline_noise + motion_artifact
+
+    # Causal real-time DSP conditioning chain:
+    # 1) 50 Hz IIR Notch filter
+    b_notch, a_notch = signal.iirnotch(50.0 / (0.5 * fs), Q=30.0)
+    s_notched = signal.lfilter(b_notch, a_notch, semg_raw)
+    # 2) 20-400 Hz 4th-order Butterworth bandpass (rejects DC & low-freq motion artifact)
+    b_bp, a_bp = signal.butter(4, [20.0 / (0.5 * fs), 400.0 / (0.5 * fs)], btype="band")
+    s_bp = signal.lfilter(b_bp, a_bp, s_notched)
+    # 3) Full-wave rectification (mean of |N(0,1)| is sqrt(2/pi) ~= 0.7979)
+    s_rect = np.abs(s_bp) / np.sqrt(2.0 / np.pi)
+    # 4) Causal 2nd-order Butterworth envelope low-pass @ 4.0 Hz
+    b_env, a_env = signal.butter(2, 4.0 / (0.5 * fs), btype="low")
+    semg_env = np.maximum(0.0, signal.lfilter(b_env, a_env, s_rect))
+
+    return intent_true, semg_raw, semg_env
+
+
+def _lift_kinematics(t: np.ndarray, p: Cup37Parameters) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Minimum-jerk vertical lift trajectory z(t), a_z(t) and forearm micro-disturbance."""
+    n = len(t)
+    z = np.zeros(n, dtype=float)
+    az = np.zeros(n, dtype=float)
+
+    T = p.t_lift_end - p.t_lift_start
+    m_lift = (t >= p.t_lift_start) & (t <= p.t_lift_end)
+    tau = (t[m_lift] - p.t_lift_start) / T
+    # Minimum-jerk polynomial: z = H * (10*tau^3 - 15*tau^4 + 6*tau^5)
+    z[m_lift] = p.lift_height * (10.0 * tau**3 - 15.0 * tau**4 + 6.0 * tau**5)
+    az[m_lift] = (p.lift_height / (T**2)) * (60.0 * tau - 180.0 * tau**2 + 120.0 * tau**3)
+    z[t > p.t_lift_end] = p.lift_height
+
+    # Physiological forearm/shoulder tremor active once arm begins lifting & holding
+    tremor_env = 0.5 * (1.0 + np.tanh((t - p.t_lift_start) / 0.15))
+    d_tremor = tremor_env * p.tremor_amp_m * (
+        0.65 * np.sin(2.0 * np.pi * p.tremor_f1_hz * t + 0.3)
+        + 0.35 * np.sin(2.0 * np.pi * p.tremor_f2_hz * t + 1.7)
+    )
+    # Two transient shoulder/forearm micro-jolts during sustained mid-air hold
+    d_jolt1 = p.jolt1_amp_m * np.exp(-0.5 * ((t - p.jolt1_time) / 0.055) ** 2)
+    d_jolt2 = p.jolt2_amp_m * np.exp(-0.5 * ((t - p.jolt2_time) / 0.060) ** 2)
+    d_arm = d_tremor + d_jolt1 + d_jolt2
+
+    # Coupled vertical tremor acceleration (tiny) added to lift acceleration
+    az_tremor = tremor_env * 0.14 * np.sin(2.0 * np.pi * p.tremor_f1_hz * t)
+    return z, az + az_tremor, d_arm
+
+
+def _cup_wall_force(
+    delta: float, ddelta_dt: float, buckled: bool, p: Cup37Parameters
+) -> float:
+    """Nonlinear thin-wall paper cup force-indentation law with crease collapse."""
+    if delta <= 0.0:
+        return 0.0
+    if not buckled:
+        d_clamped = min(delta, p.delta_crit)
+        f_el = p.k1_shell * d_clamped - p.k3_shell * (d_clamped**3)
+        return max(0.0, f_el + p.c_cup * ddelta_dt)
+    # After local shell buckling, wall collapses into a softened creased fold
+    k_post = p.post_buckle_stiff_ratio * p.k1_shell
+    f_collapse = 0.55 * p.f_buckle + k_post * max(0.0, delta - p.delta_crit)
+    return max(0.0, f_collapse + 0.4 * p.c_cup * ddelta_dt)
+
+
+def simulate_cup37(
+    closed_loop: bool = True, params: Cup37Parameters | None = None
+) -> Cup37Result:
+    """Run Cup #37 5-finger sEMG bionic hand grasp-lift-hold simulation.
+
+    Parameters
+    ----------
+    closed_loop : bool
+        If True, enables 1000 Hz tactile-force admittance/impedance closed-loop
+        regulation + safety corridor clamping.
+        If False, runs an open-loop proportional sEMG baseline (no force feedback),
+        demonstrating why sEMG ripple + forearm tremor crush the thin paper cup.
+    """
+    p = params if params is not None else Cup37Parameters()
+    rng = np.random.default_rng(p.seed)
+    dt = 1.0 / p.fs
+    n = int(round(p.duration * p.fs)) + 1
+    t = np.linspace(0.0, p.duration, n)
+
+    intent_true, semg_raw, semg_env = _generate_and_filter_semg(t, p, rng)
+    lift_z, lift_az, d_arm = _lift_kinematics(t, p)
+
+    # Lateral wrist sway acceleration exciting liquid sloshing
+    sway_env = 0.5 * (1.0 + np.tanh((t - p.t_lift_start) / 0.15))
+    ay_wrist = sway_env * p.wrist_sway_acc_amp * (
+        0.7 * np.sin(2.0 * np.pi * 1.45 * t + 0.5)
+        + 0.3 * np.sin(2.0 * np.pi * p.tremor_f1_hz * t)
+    )
+    # Brief lateral sway kick during shoulder jolts
+    ay_wrist += 0.28 * np.exp(-0.5 * ((t - p.jolt1_time) / 0.05) ** 2)
+    ay_wrist -= 0.24 * np.exp(-0.5 * ((t - p.jolt2_time) / 0.05) ** 2)
+
+    # Fundamental antisymmetric slosh mode frequency in cylindrical cup
+    lam1 = 1.8412
+    h0 = p.cup_height * p.fill_ratio
+    omega_s = float(np.sqrt((lam1 * GRAVITY / p.cup_radius) * np.tanh(lam1 * h0 / p.cup_radius)))
+    slosh_lat_gain = (2.0 * p.cup_radius / (lam1**2 - 1.0)) * (omega_s**2 / GRAVITY)
+
+    # Dynamic anti-slip lower bound during lift/hold
+    f_slip_min = np.zeros(n, dtype=float)
+    lift_active = t >= p.t_lift_start
+    f_slip_min[lift_active] = p.total_mass * np.maximum(0.0, GRAVITY + lift_az[lift_active]) / (2.0 * p.mu_finger)
+    # Ramp-in slip requirement smoothly right before lift-off for clean visual corridor
+    pre_lift = (t >= p.t_ramp_end) & (~lift_active)
+    f_slip_min[pre_lift] = p.total_mass * GRAVITY / (2.0 * p.mu_finger)
+
+    # Nominal reference force trajectory mapped from conditioned sEMG + reflex corridor
+    # Equilibrium wall indentation corresponding to p.f_target (solved once)
+    d_grid = np.linspace(0.0, p.delta_crit, 500)
+    f_grid = p.k1_shell * d_grid - p.k3_shell * (d_grid**3)
+    delta_eq_target = float(np.interp(p.f_target, f_grid, d_grid))
+
+    # Build reference force command:
+    # Closed-loop: low-frequency sEMG intent mapped through spinal-reflex corridor clamp
+    #              so sEMG burst noise cannot command crushing forces.
+    # Open-loop:   direct proportional sEMG envelope -> finger closure command.
+    b_ref, a_ref = signal.butter(2, 1.2 / (0.5 * p.fs), btype="low")
+    semg_slow = np.clip(signal.lfilter(b_ref, a_ref, semg_env), 0.0, 1.35)
+    f_ref = np.zeros(n, dtype=float)
+    for i in range(n):
+        if t[i] < p.t_contact_start:
+            f_ref[i] = 0.0
+        elif t[i] < p.t_ramp_end:
+            # Smooth intent ramp guided by Lin Yue's sEMG initiation
+            s_r = (t[i] - p.t_contact_start) / (p.t_ramp_end - p.t_contact_start)
+            ramp = 10.0 * s_r**3 - 15.0 * s_r**4 + 6.0 * s_r**5
+            f_ref[i] = p.f_target * ramp
+        else:
+            # Tactile reflex blends ultra-smooth sEMG intent bias (+-0.02 N) inside corridor
+            emg_bias = float(np.clip(semg_slow[i] - 1.0, -0.08, 0.08)) * 0.15
+            f_ref[i] = float(np.clip(p.f_target + emg_bias, 2.20, 2.60))
+
+    # Plant & controller state variables
+    x_finger = 0.0            # Controlled tendon-finger displacement [m]
+    v_finger = 0.0            # Finger velocity [m/s]
+    x_adm = 0.0               # Virtual admittance displacement [m]
+    v_adm = 0.0               # Virtual admittance velocity [m/s]
+    int_err = 0.0             # Force integral error [N*s]
+    f_meas = 0.0              # Filtered tactile force measurement [N]
+    f_meas_prev = 0.0
+    de_filt = 0.0             # Filtered force-error derivative [N/s]
+    delta_prev = 0.0
+    v_delta_prev = 0.0
+    eta_slosh = 0.0           # Rim slosh wave elevation [m]
+    v_slosh = 0.0             # Slosh velocity [m/s]
+    m_finger_eff = 0.035      # Effective finger-tendon inertia for open-loop torque mode [kg]
+    b_finger_eff = 14.0       # Tendon viscous damping in open-loop torque mode [N*s/m]
+
+    buckled = False
+    slipped = False
+
+    # Output logs
+    f_contact_out = np.zeros(n)
+    f_meas_out = np.zeros(n)
+    f_fingers_out = np.zeros((n, 5))
+    delta_mm_out = np.zeros(n)
+    water_rise_mm_out = np.zeros(n)
+    slosh_mm_out = np.zeros(n)
+
+    sensor_noise = rng.normal(0.0, p.sensor_noise_std, size=n)
+
+    for i in range(n):
+        # Instantaneous cup wall indentation = finger closure + forearm micro-disturbance
+        delta = max(0.0, x_finger + d_arm[i])
+        ddelta_dt = (delta - delta_prev) / dt
+        a_delta = (ddelta_dt - v_delta_prev) / dt
+        delta_prev = delta
+        v_delta_prev = ddelta_dt
+
+        # Check thin-wall shell buckling threshold
+        if delta >= p.delta_crit:
+            buckled = True
+
+        f_true = _cup_wall_force(delta, ddelta_dt, buckled, p)
+        if f_true >= p.f_buckle:
+            buckled = True
+
+        # Check cup slip once vertical lift begins
+        if t[i] >= p.t_lift_start and f_true < f_slip_min[i]:
+            slipped = True
+
+        # Tactile sensor model (1st-order lag + Gaussian noise)
+        f_raw_meas = max(0.0, f_true + sensor_noise[i])
+        f_meas += (f_raw_meas - f_meas) * (dt / max(p.tau_sensor, dt))
+
+        # Five-finger normal force distribution (opposing thumb + 4 fingers)
+        f_fingers_out[i] = f_true * FINGER_LOAD_SHARES
+
+        # Update free-surface water slosh dynamics + wall-squeeze level rise
+        # Buckling collapse causes an immediate inward squeeze pulse
+        dd_eta = (
+            -2.0 * p.slosh_zeta * omega_s * v_slosh
+            - (omega_s**2) * eta_slosh
+            - slosh_lat_gain * ay_wrist[i]
+            + p.wall_slosh_coupling * np.clip(a_delta, -2.5, 2.5)
+        )
+        v_slosh += dd_eta * dt
+        eta_slosh += v_slosh * dt
+
+        squeeze_rise = p.squeeze_level_gain * delta
+        if buckled:
+            # Permanent wall fold dramatically reduces internal cup volume
+            squeeze_rise += 3.8 * max(0.0, delta - p.delta_crit)
+        water_rise = squeeze_rise + abs(eta_slosh)
+
+        # Log current sample
+        f_contact_out[i] = f_true
+        f_meas_out[i] = f_meas
+        delta_mm_out[i] = delta * 1000.0
+        water_rise_mm_out[i] = water_rise * 1000.0
+        slosh_mm_out[i] = eta_slosh * 1000.0
+
+        # Compute next finger actuator state
+        if closed_loop:
+            if t[i] < p.t_contact_start:
+                x_cmd = 0.0
+                x_adm = 0.0
+                v_adm = 0.0
+                int_err = 0.0
+                de_filt = 0.0
+                f_meas_prev = 0.0
+            else:
+                e_f = f_ref[i] - f_meas
+                # Derivative on measurement (avoids setpoint kick) with 120 Hz LPF
+                df_dt = (f_meas - f_meas_prev) / dt
+                f_meas_prev = f_meas
+                de_filt += (-df_dt - de_filt) * (dt / 0.003)
+                int_err = float(np.clip(int_err + e_f * dt, -0.10, 0.10))
+
+                # Virtual admittance-impedance dynamics: M_d*x_dd + B_d*x_d + K_d*x = F_ctrl
+                # Semi-implicit symplectic integration (unconditionally stable for M_d, B_d)
+                f_ctrl = p.kp_force * e_f + p.ki_force * int_err + p.kd_force * de_filt
+                v_adm = (v_adm + (dt / p.m_d) * (f_ctrl - p.k_d * x_adm)) / (1.0 + (p.b_d / p.m_d) * dt)
+                v_adm = float(np.clip(v_adm, -p.max_finger_vel, p.max_finger_vel))
+                x_adm = float(np.clip(x_adm + v_adm * dt, -0.003, 0.005))
+
+                # Feedforward nominal equilibrium indentation + compliant admittance correction
+                x_ff = delta_eq_target * (f_ref[i] / max(p.f_target, 1e-6))
+                x_cmd = max(0.0, x_ff + x_adm)
+
+            # Coreless DC tendon position servo with velocity saturation
+            v_des = np.clip((x_cmd - x_finger) / max(p.tau_actuator, dt), -p.max_finger_vel, p.max_finger_vel)
+            v_finger += (v_des - v_finger) * (dt / max(p.tau_actuator * 0.5, dt))
+            x_finger = float(np.clip(x_finger + v_finger * dt, 0.0, 0.012))
+        else:
+            # Open-loop proportional sEMG baseline (no tactile force feedback):
+            # Commands tendon actuation force proportional to conditioned sEMG envelope.
+            # When EMG ripple + forearm tremor push the paper wall past F_buckle, the
+            # collapsed shell stiffness allows the finger to snap inward and crush the cup.
+            if t[i] < p.t_contact_start:
+                x_finger = 0.0
+                v_finger = 0.0
+            else:
+                f_tendon_ol = p.f_target * 1.05 * semg_env[i]
+                # Direct force balance on finger: m*x_dd + b*x_d = F_tendon - F_wall
+                v_finger = (v_finger + (dt / m_finger_eff) * (f_tendon_ol - f_true)) / (
+                    1.0 + (b_finger_eff / m_finger_eff) * dt
+                )
+                v_finger = float(np.clip(v_finger, -p.max_finger_vel, p.max_finger_vel))
+                x_finger = float(np.clip(x_finger + v_finger * dt, 0.0, 0.010))
+
+    # Compute verification metrics over active lift + sustained hold phase (t >= t_lift_start)
+    hold_mask = t >= p.t_lift_start
+    f_hold = f_contact_out[hold_mask]
+    f_ref_hold = f_ref[hold_mask]
+    f_err_hold = f_hold - f_ref_hold
+
+    steady_force_mean = float(np.mean(f_hold))
+    steady_force_p2p = float(np.max(f_hold) - np.min(f_hold))
+    steady_force_max_err = float(np.max(np.abs(f_err_hold)))
+    steady_force_rms_err = float(np.sqrt(np.mean(f_err_hold**2)))
+    max_contact_force = float(np.max(f_contact_out))
+    min_hold_force = float(np.min(f_hold))
+    min_margin_to_buckle = float(p.f_buckle - max_contact_force)
+    min_margin_to_slip = float(np.min(f_hold - f_slip_min[hold_mask]))
+    steady_indentation_mm = float(np.mean(delta_mm_out[hold_mask]))
+    max_indentation_mm = float(np.max(delta_mm_out))
+    max_water_rise_mm = float(np.max(water_rise_mm_out))
+    freeboard_mm = p.freeboard_m * 1000.0
+    spilled = bool(max_water_rise_mm >= freeboard_mm or buckled or slipped)
+
+    return Cup37Result(
+        mode_name="Closed-Loop sEMG-Impedance Control" if closed_loop else "Open-Loop sEMG Baseline",
+        closed_loop=closed_loop,
+        t=t,
+        semg_raw=semg_raw,
+        semg_env=semg_env,
+        f_ref=f_ref,
+        f_contact=f_contact_out,
+        f_meas=f_meas_out,
+        f_fingers=f_fingers_out,
+        f_slip_min=f_slip_min,
+        f_buckle_limit=np.full(n, p.f_buckle, dtype=float),
+        delta_wall_mm=delta_mm_out,
+        arm_disturbance_mm=d_arm * 1000.0,
+        lift_z_m=lift_z,
+        lift_az_mps2=lift_az,
+        water_rise_mm=water_rise_mm_out,
+        slosh_mm=slosh_mm_out,
+        freeboard_mm=freeboard_mm,
+        steady_force_mean=steady_force_mean,
+        steady_force_p2p=steady_force_p2p,
+        steady_force_max_err=steady_force_max_err,
+        steady_force_rms_err=steady_force_rms_err,
+        max_contact_force=max_contact_force,
+        min_hold_force=min_hold_force,
+        min_margin_to_buckle=min_margin_to_buckle,
+        min_margin_to_slip=min_margin_to_slip,
+        steady_indentation_mm=steady_indentation_mm,
+        max_indentation_mm=max_indentation_mm,
+        max_water_rise_mm=max_water_rise_mm,
+        buckled=buckled,
+        slipped=slipped,
+        spilled=spilled,
+    )
+
+
+def run_cup37_benchmark(params: Cup37Parameters | None = None) -> tuple[Cup37Result, Cup37Result]:
+    """Run both Closed-Loop sEMG-Impedance and Open-Loop sEMG Baseline benchmarks."""
+    p = params if params is not None else Cup37Parameters()
+    res_closed = simulate_cup37(closed_loop=True, params=p)
+    res_open = simulate_cup37(closed_loop=False, params=p)
+    return res_closed, res_open

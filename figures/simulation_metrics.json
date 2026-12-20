@@ -1,0 +1,53 @@
+{
+  "jiading_zero_ring": {
+    "max_abs_y_m": 0.1793,
+    "final_abs_y_m": 0.1079,
+    "max_abs_yaw_rate_rad_s": 0.0395,
+    "max_abs_beta_deg": 0.718,
+    "max_healthy_rho": 0.7307,
+    "min_residual_margin": 0.3581,
+    "lane_departed": false,
+    "boundary_alarm_triggered": false,
+    "max_friction_violation_N": -81.18
+  },
+  "jiading_no_zero_ring_baseline": {
+    "max_abs_y_m": 2.1757,
+    "final_abs_y_m": 2.0244,
+    "max_abs_yaw_rate_rad_s": 0.1737,
+    "max_abs_beta_deg": 2.167,
+    "lane_departed": true
+  },
+  "finland_over_limit": {
+    "boundary_alarm_triggered": true,
+    "boundary_alarm_time_s": 0.715,
+    "boundary_alarm_label": "FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST",
+    "peak_rho_fl": 1.0,
+    "peak_rho_rl": 0.9884,
+    "peak_rho_rr": 0.894,
+    "min_residual_margin": 0.0416,
+    "max_mz_deficit_Nm": 1724.5,
+    "final_speed_kph": 122.94,
+    "max_friction_violation_N": -6.444e-07
+  },
+  "cup37_closed_loop": {
+    "steady_force_mean_N": 2.4201,
+    "steady_force_p2p_N": 0.0783,
+    "steady_force_max_err_N": 0.0339,
+    "steady_force_rms_err_N": 0.011,
+    "steady_indentation_mm": 1.759,
+    "max_indentation_mm": 1.795,
+    "max_water_rise_mm": 3.551,
+    "freeboard_mm": 9.0,
+    "buckled": false,
+    "slipped": false,
+    "spilled": false
+  },
+  "cup37_open_loop_baseline": {
+    "max_contact_force_N": 2.9716,
+    "max_indentation_mm": 8.419,
+    "max_water_rise_mm": 34.069,
+    "buckled": true,
+    "slipped": true,
+    "spilled": true
+  }
+}
