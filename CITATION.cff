@@ -1,0 +1,46 @@
+cff-version: 1.2.0
+title: "zero-ring-sim: Dual-Core Rust/WASM & Python Fault-Tolerant Vehicle Dynamics and Cup 37 sEMG-Impedance Control Suite"
+message: "If you use this software, simulation benchmarks, or the ZP-TR-01 technical report, please cite it using the metadata below."
+type: software
+authors:
+  - family-names: "Ni"
+    given-names: "Shuo"
+    affiliation: "Australian National University"
+    orcid: "https://orcid.org/0009-0008-8039-6418"
+version: "4.0.0"
+date-released: "2026-12-21"
+license: "MIT"
+repository-code: "https://github.com/zp77book/zero-ring-sim"
+url: "https://zp77book.github.io/"
+abstract: >-
+  Official open-source dual-core dynamics and control simulation suite accompanying
+  ZERO-POINT (Jingxing Zero-Point Racing #77). Built around a 1000 Hz single-source-of-truth
+  Rust physics kernel (crates/zero-ring-core) compiled simultaneously to a native PyO3
+  Python extension (zero_ring_sim._rust_core) and a 111 KB WebAssembly module
+  (wasm32-unknown-unknown), alongside readable pure-Python reference implementations
+  verified to IEEE-754 three-way numerical parity (< 1e-13 relative error across PyO3,
+  Browser WASM, and pure Python). Covers five reproducible numerical benchmarks:
+  planar 3-DOF plus 4-wheel rotational nonlinear vehicle dynamics with combined-slip
+  Pacejka friction-circle constraints and fault-tolerant inboard electric torque vectoring
+  (Jiading 160 km/h and Finland 140 km/h physical boundary saturation), Jeddah 34 m/s
+  black-storm crosswind degradation and 32 km dead-reckoning navigation, a 3,528-cell
+  paired 2D operating-envelope phase diagram (7,056 integrated trials across 0/18/34 m/s
+  crosswinds), a bidirectional zptel/v1.0 black-box telemetry protocol with a 40-line
+  moddable controller plugin interface, and the Cup #37 5-finger sEMG-impedance bionic
+  hand force-control benchmark for thin-wall paper cup manipulation.
+keywords:
+  - "vehicle-dynamics"
+  - "torque-vectoring"
+  - "fault-tolerant-control"
+  - "friction-circle"
+  - "pacejka-magic-formula"
+  - "operating-envelope"
+  - "crosswind-stability"
+  - "rust"
+  - "webassembly"
+  - "pyo3"
+  - "telemetry"
+  - "bionic-hand"
+  - "semg"
+  - "impedance-control"
+  - "zero-point"
