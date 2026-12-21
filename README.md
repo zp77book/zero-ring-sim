@@ -78,9 +78,9 @@ Use a fresh virtual environment with standard CPython 3.10+. Choose an asset for
 | Windows x64 | `win_amd64.whl` |
 | macOS Intel / Apple Silicon | `macosx…x86_64.whl` / `macosx…arm64.whl` |
 
-以下是 Windows x64 的示例。`v4.0.1` 仅作示范，请按实际 Release 替换版本和文件名，两种安装方法任选其一。
+安装 [v4.0.1](https://github.com/zp77book/zero-ring-sim/releases/tag/v4.0.1) 时，Windows x64 用户可任选下列一条命令。Linux 和 macOS 用户请复制对应平台的 Wheel 链接。
 
-Windows x64 example with an illustrative tag. Use the actual release asset name and tag, and choose **one** install command.
+For v4.0.1 on Windows x64, choose **one** command below. On Linux or macOS, use the matching wheel URL from the release.
 
 ```bash
 # Local download

@@ -1,6 +1,6 @@
 [package]
 name = "zero-ring-core"
-version = "4.0.0"
+version = "4.0.1"
 edition = "2021"
 description = "Single-source-of-truth 1000 Hz Rust physics kernel for ZERO-POINT (《零点》) — compiles to WASM and PyO3"
 license = "MIT"
