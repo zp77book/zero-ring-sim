@@ -58,6 +58,27 @@ Homepage = "https://zp77book.github.io/"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+# Keep pip's editable source install Rust-free. Release builds run maturin
+# at the repository root so the native and reference packages share metadata.
+[tool.maturin]
+manifest-path = "crates/zero-ring-core/Cargo.toml"
+bindings = "pyo3"
+module-name = "zero_ring_sim._rust_core"
+features = ["python"]
+python-source = "src"
+locked = true
+include = [
+    { path = "crates/zero-ring-core/pyproject.toml", format = "sdist" },
+    { path = "scripts/run_all.py", format = "sdist" },
+    { path = "tests/**/*.py", format = "sdist" },
+    { path = "requirements.txt", format = "sdist" },
+]
+exclude = ["**/__pycache__/**", "**/*.pyc", "**/*.pyd", "**/*.so", "**/*.egg-info/**"]
+
+# Cargo's generated local package IDs contain absolute file:// checkout paths.
+[tool.maturin.sbom]
+rust = false
+
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]

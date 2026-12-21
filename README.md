@@ -66,6 +66,43 @@ Drag any exported `.zptel.json` into [https://zp77book.github.io/#lab](https://z
 
 ## Quickstart
 
+### Native wheel · 无需安装 Rust
+
+在新的虚拟环境中使用常规 CPython 3.10+。从 [GitHub Releases](https://github.com/zp77book/zero-ring-sim/releases) 选择与系统和 **Python 解释器架构**匹配的 `.whl`，下载到当前目录或复制附件链接。每个包都带有 Python 参考实现和 `zero_ring_sim._rust_core`。安装后默认优先使用 Rust。
+
+Use a fresh virtual environment with standard CPython 3.10+. Choose an asset for your interpreter architecture. Each `cp310-abi3` wheel includes both backends. No Rust compiler or source checkout is needed.
+
+| Platform · 平台 | Wheel filename suffix · 文件名后缀 |
+| --- | --- |
+| Linux (glibc) | `manylinux…x86_64.whl` or `manylinux…aarch64.whl` |
+| Windows x64 | `win_amd64.whl` |
+| macOS Intel / Apple Silicon | `macosx…x86_64.whl` / `macosx…arm64.whl` |
+
+以下是 Windows x64 的示例。`v4.0.1` 仅作示范，请按实际 Release 替换版本和文件名，两种安装方法任选其一。
+
+Windows x64 example with an illustrative tag. Use the actual release asset name and tag, and choose **one** install command.
+
+```bash
+# Local download
+python -m pip install --only-binary=:all: ./zero_ring_sim-4.0.1-cp310-abi3-win_amd64.whl
+
+# Direct release URL
+python -m pip install --only-binary=:all: "https://github.com/zp77book/zero-ring-sim/releases/download/v4.0.1/zero_ring_sim-4.0.1-cp310-abi3-win_amd64.whl"
+```
+
+验证原生后端并运行一次仿真。Verify the native backend and run a scenario.
+
+```bash
+python -c "import zero_ring_sim as z; assert z.HAS_RUST_CORE; print(z.__version__, 'Rust enabled')"
+zero-ring-sim --scenario cup37 --output-dir figures
+```
+
+[Native wheels](.github/workflows/release-wheels.yml) 支持在 Actions 中手动试跑。解压对应平台的 artifact 后安装其中的 `.whl`。只有推送与包版本匹配的 `v*` 标签，且五个平台全部通过安装与对照测试，才会发布到 GitHub Releases。
+
+Manual runs produce downloadable ZIP artifacts only. Extract the wheel before installation. A matching version tag publishes the tested wheels and the native source archive (`.tar.gz`, requires Rust to build) after all five jobs pass.
+
+### From source · 源码安装
+
 在仓库根目录、已激活的 Python 虚拟环境内运行。Run in a virtual environment from the repository root. CI targets Python 3.11 and 3.12.
 
 ```bash
@@ -77,6 +114,15 @@ pytest -v
 只运行仿真和测试可安装 `.[dev]`。首次出图前请安装中文字体，例如 Windows 的微软雅黑或 Linux 的 `fonts-noto-cjk`。
 
 For a lighter installation, use `.[dev]`. Install a CJK font before rendering the bilingual figures.
+
+可编辑安装默认使用 setuptools，纯 Python 路径无需 Rust。若已安装 Rust，可在同一虚拟环境中编译本地扩展。
+
+The editable install works with Python alone. To build the optional extension from the checkout with Rust installed, run
+
+```bash
+python -m pip install "maturin>=1.16,<2"
+maturin develop --release --manifest-path crates/zero-ring-core/Cargo.toml --features python
+```
 
 ```bash
 zero-ring-sim --scenario jeddah --output-dir figures

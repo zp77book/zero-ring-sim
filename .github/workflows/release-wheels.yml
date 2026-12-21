@@ -1,0 +1,136 @@
+name: Native wheels
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  MATURIN_VERSION: v1.16.0
+
+jobs:
+  sdist:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      version: ${{ steps.stage.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Check versions and stage native packaging metadata
+        id: stage
+        run: python .github/scripts/prepare_sdist.py native
+      - name: Build the native sdist with the PEP 517 backend
+        uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          working-directory: native
+          # The backend resolves the nested Cargo manifest via pyproject.toml.
+          command: pep517
+          args: write-sdist --sdist-directory dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-sdist
+          path: native/dist/*.tar.gz
+          if-no-files-found: error
+
+  wheels:
+    needs: sdist
+    name: Wheel / ${{ matrix.runner }} / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-24.04,     target: x86_64,  arch: x64,   manylinux: auto }
+          - { runner: ubuntu-24.04-arm, target: aarch64, arch: arm64, manylinux: auto }
+          - { runner: windows-2022,     target: x64,     arch: x64 }
+          - { runner: macos-15-intel,   target: x86_64,  arch: x64 }
+          - { runner: macos-15,         target: aarch64, arch: arm64 }
+    env:
+      RELEASE_VERSION: ${{ needs.sdist.outputs.version }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          architecture: ${{ matrix.arch }}
+      - uses: actions/download-artifact@v7
+        with:
+          name: release-sdist
+          path: source
+      - name: Unpack the exact source distribution being released
+        shell: bash
+        run: |
+          mkdir native
+          tar -xzf "source/zero_ring_sim-${RELEASE_VERSION}.tar.gz" -C native --strip-components=1
+      - uses: PyO3/maturin-action@v1
+        with:
+          maturin-version: ${{ env.MATURIN_VERSION }}
+          working-directory: native
+          command: build
+          target: ${{ matrix.target }}
+          manylinux: ${{ matrix.manylinux }}
+          args: --release --strip --out dist
+      - name: Install binary only in a clean venv and verify native parity
+        run: python .github/scripts/check_wheel.py native/dist
+      - uses: actions/upload-artifact@v6
+        with:
+          name: release-${{ matrix.runner }}-${{ matrix.target }}
+          path: native/dist/*.whl
+          if-no-files-found: error
+
+  release:
+    needs: [sdist, wheels]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: dist
+      - name: Publish five verified wheels and the source archive
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          shopt -s nullglob
+          wheels=(dist/*.whl)
+          sources=(dist/*.tar.gz)
+          [[ ${#wheels[@]} == 5 && ${#sources[@]} == 1 ]] || exit 1
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${wheels[@]}" "${sources[@]}" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${wheels[@]}" "${sources[@]}" --verify-tag --generate-notes
+          fi
+
+  # Optional: configure PyPI Trusted Publishing for this workflow and the
+  # pypi environment before uncommenting. No PyPI credentials are used above.
+  # pypi:
+  #   needs: release
+  #   if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+  #   runs-on: ubuntu-24.04
+  #   environment: pypi
+  #   permissions:
+  #     id-token: write
+  #   steps:
+  #     - uses: actions/download-artifact@v7
+  #       with:
+  #         pattern: release-*
+  #         merge-multiple: true
+  #         path: dist
+  #     - uses: pypa/gh-action-pypi-publish@release/v1
