@@ -1,115 +1,178 @@
 # zero-ring-sim
 
-**《零点（ZERO-POINT）》官方配套开源动力学与控制仿真仓库**  
-**Official Open-Source Dynamics & Control Simulation Suite for *ZERO-POINT (《零点》)***
+[![Simulation CI](https://github.com/zp77book/zero-ring-sim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zp77book/zero-ring-sim/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/Python-3.10%2B-58A6FF?logo=python&logoColor=white)](pyproject.toml)
+[![MIT license](https://img.shields.io/badge/License-MIT-D29922)](LICENSE)
+[![Digital museum](https://img.shields.io/badge/ZERO--POINT-Digital_Museum-FF5A1F?labelColor=0D1117)](https://zp77book.github.io/)
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-FF5A1F.svg)](LICENSE)
-[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-58A6FF.svg)](pyproject.toml)
-[![Team #77](https://img.shields.io/badge/Team-Jingxing%20Zero--Point%20Racing%20(%2377)-0D1117.svg)](https://zp77book.github.io/)
+**Jingxing Zero-Point Racing (#77) · 景行零点车队**
 
-- **车队 / Team**: Jingxing Zero-Point Racing (#77) / 景行零点车队
-- **官方主页 / Official Homepage**: [https://zp77book.github.io/](https://zp77book.github.io/)
-- **边界审定致敬 / Boundary Tribute**: Professor Lin (林教授) — Applicability Boundary `*`
-- **工程技术报告 / Technical Report**: [docs/ZP-TR-01_Technical_Report.md](docs/ZP-TR-01_Technical_Report.md)
+《零点（ZERO-POINT）》官方开源仿真仓库 · Official engineering companion to *ZERO-POINT*
 
----
+[English](#english) · [中文](#中文) · [Quickstart](#quickstart) · [Results](#results) · [Notebooks](#notebooks) · [ZP-TR-01](docs/ZP-TR-01_Technical_Report.md) · [JSON](figures/simulation_metrics.json)
 
-## 工程原则 / Engineering Philosophy
+## English
 
-**硬核克制、绝不玄学（Hardcore, Restrained, Zero Mysticism）**。  
-本仓库使用纯 Python（`NumPy`、`SciPy`、`Matplotlib`）构建可一键复现的非线性动力学与闭环控制仿真，严格遵守轮胎联合滑移摩擦圆极限（$\sqrt{F_x^2 + F_y^2} \le \mu F_z$）与薄壁壳体屈曲力学。当外界扰动超越物理附着极限时，“零环 1.0”绝不违背物理定律，而是确定性触发 `FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST` 边界告警并请求提前减速。
+After the right front fails, how much force can the other three tires still deliver? How tightly can a prosthetic hand hold a paper cup before the wall buckles? Five numerical experiments explore those limits. Each chart is regenerated from a time integration or a grid of paired integrations.
 
-Built with lightweight, reproducible pure Python (`NumPy`, `SciPy`, `Matplotlib`), this repository enforces real combined-slip tire friction-circle limits ($\sqrt{F_x^2 + F_y^2} \le \mu F_z$) and thin-wall shell mechanics. When adhesion limits are exceeded, Zero-Ring 1.0 never invents grip — it deterministically raises `FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST` and commands early speed reduction.
+**Version 4.0 (Dual-Core Digital Twin)** introduces `crates/zero-ring-core`, a single-source-of-truth 1000 Hz Rust physics kernel compiled to **both** a native Python extension (`PyO3` -> `zero_ring_sim._rust_core`) and a `111 KB` WebAssembly module (`wasm32-unknown-unknown`) powering the live F1 SIL laboratory at [zp77book.github.io/#lab](https://zp77book.github.io/#lab). All pure-Python reference implementations remain intact (`backend="python"`), verified to IEEE-754 parity (`< 1e-13`) against Rust PyO3 and Browser WASM.
 
----
+## 中文
 
-## 核心仿真结果一览 / Key Simulation Results
+右前轮失效后，剩下三条轮胎还有多少抓地力？仿生手要托住一杯温水，防滑和压瘪杯壁之间还差多少牛顿？五组实验保留成功和失败的轨迹，可以从原始状态量重新核算每个结果。
 
-### 1. 嘉定 160 km/h 湿滑油膜碎冰实测复现（第 87 章，$\mu = 0.32$）
-**Chapter 87 Jiading Wet Oil-Film & Crushed Ice Benchmark ($v_0 = 160\text{ km/h}, \mu = 0.32$, FR Fault @ $t = 0.50\text{ s}$)**
+**仓库 v4.0（双核数字孪生架构）** 引入单一真理源 Rust 物理内核 `crates/zero-ring-core`，一套 1000 Hz 代码同时编译为本地 Python 原生扩展（`PyO3` → `zero_ring_sim._rust_core`）与 `111 KB` 浏览器 WebAssembly 引擎（驱动官网 [zp77book.github.io/#lab](https://zp77book.github.io/#lab) 实时四轮极坐标摩擦圆与 2D 边界相图），同时完整保留可读性极高的纯 Python 参考源码（`backend="python"`），三端误差 `< 1e-13`。
 
-- **开启零环 1.0（1000 Hz 剩余三轮扭矩矢量分配）**：最大横向偏差 **`0.1793 m`**（稳定收敛至 `0.1079 m`），最大横摆角速度 `0.0395 rad/s`，剩余三轮最大摩擦圆利用率 `0.731`（保留 `35.8%` 附着裕度），零越界。
-- **无零环基线（同等 280 ms 人工延迟反打）**：最大横向偏差 **`2.1757 m`**，甩出 3.5 m 标准测试车道（`> 1.75 m` 半宽）。
+## Architecture · 双核同源架构
 
-![Jiading 160 km/h Comparison](figures/fig01_jiading_160kph_comparison.png)
-
-### 2. 芬兰 140 km/h 极低附着强侧风超界压力测试（第 80 章，$\mu = 0.14$）
-**Chapter 80 Finland Beyond-Boundary Stress Test ($v_0 = 140\text{ km/h}, \mu = 0.14$ + Strong Crosswind Gust)**
-
-- 剩余三轮（FL/RL/RR）触及物理摩擦圆上限（峰值 $\rho_{\text{FL}} = 1.000, \rho_{\text{RL}} = 0.988, \rho_{\text{RR}} = 0.894$，平均残余裕度跌至 `4.16%`，横摆力矩缺口 `1724.5 N·m`），于 $t = 0.715\text{ s}$ 确定性触发 **`FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST`** 并主动减速（`140.0 -> 122.94 km/h`），致敬 **Professor Lin (林教授)** 标出的适用边界 `*`。
-
-![Finland 140 km/h Friction Circle Saturation](figures/fig02_finland_140kph_friction_circle.png)
-
-### 3. 37 号薄壁纸杯五指肌电仿生手阻抗力控闭环（第四卷，九分满温水）
-**Volume IV Cup #37 Thin-Wall Paper Cup 5-Finger sEMG-Impedance Control (9/10 Warm Water)**
-
-- 在临界压溃力（`2.78 N`）与动态防滑下限（`~2.09 N`）构成的 `~0.71 N` 极窄窗口内，1000 Hz 导纳-阻抗闭环控制器有效抑制 sEMG 噪声与前臂/肩部微扰动：
-  - 稳态接触力峰峰值波动 **`0.0783 N`（`< 0.1 N`）**，最大跟踪误差 `0.0339 N`，RMS `0.0110 N`；
-  - 杯壁弹性微凹稳定停住于 **`1.76 mm`**（`< 2.55 mm` 屈曲折痕阈值）；
-  - 液面最大抬升 `3.55 mm < 9.0 mm` 自由干舷，实现**“杯壁微凹停住、零洒水”**；开环 sEMG 基线则压溃纸杯并洒水。
-
-![Cup #37 Force Control](figures/fig03_cup37_force_control.png)
-
----
-
-## 快速复现 / Quickstart
-
-### 1. 安装依赖 / Install Dependencies
-
-```bash
-pip install -r requirements.txt
-# Optional editable install:
-pip install -e ".[dev]"
+```text
+                    crates/zero-ring-core (Rust 1000 Hz SSOT)
+                    ├── rng.rs      Bit-exact NumPy PCG64 + Ziggurat
+                    ├── vehicle.rs  10-state RK4 Pacejka + 3WD WLS Allocator
+                    ├── storm.rs    Jeddah 34 m/s Crosswind + 2D Envelope Scanner
+                    └── cup37.rs    sEMG IIR + 180 uV Canceller + Impedance Loop
+                         │                                     │
+          feature="python" (PyO3/maturin)         feature="wasm" (wasm-bindgen + wasm-opt -Oz)
+                         ▼                                     ▼
+        zero_ring_sim._rust_core (.pyd/.so)        web-museum/src/wasm/ (111 KB .wasm)
+        (auto-accelerated; pure Python fallback)   (100% offline #lab & #cup real-time SIL)
+                         │                                     ▲
+                         └─── CLI --export-telemetry ──────────┘
+                              run.zptel.json (zptel/v1.0, 60 Hz)
 ```
 
-### 2. 一键运行全部仿真并生成图表 / Run All Benchmarks & Generate Figures
+## Mod Your Own Controller & Drag-and-Drop Replay · 40 行魔改控制律与黑匣子回放
+
+只需要修改 `src/zero_ring_sim/controller_template.py` 中的单个函数 `allocate_wheel_torques(state, params) -> (t_fl, t_fr, t_rl, t_rr)`（约 40 行），即可跑出你自己的 1000 Hz 三轮分配算法并拖入官网与官方零环 1.0 幽灵车同屏飙车：
+
+Edit `allocate_wheel_torques(state, params)` in [`src/zero_ring_sim/controller_template.py`](src/zero_ring_sim/controller_template.py) (~40 lines) and export a `zptel/v1.0` black-box file:
 
 ```bash
+# 1. Optional: build native Rust PyO3 accelerator (works in pure Python too!)
+maturin develop --release --manifest-path crates/zero-ring-core/Cargo.toml --features python
+
+# 2. Run custom wind/speed/grip or your own controller & export 60 Hz telemetry
+zero-ring-sim --scenario jeddah --v0 120 --mu 0.48 --wind 40 --export-telemetry examples/jeddah_custom_40ms.zptel.json
+zero-ring-sim --scenario jeddah --wind 34 --controller my_controller.py --export-telemetry my_run.zptel.json
+
+# 3. Verify Rust vs Pure Python parity (< 1e-13 across all benchmarks)
+pytest -v tests/test_rust_python_parity.py
+```
+
+把生成的 `.zptel.json` 直接拖进 [https://zp77book.github.io/#lab](https://zp77book.github.io/#lab) 底部黑匣子区，或点击官网的「启动真 Python 魔改沙盒 (Pyodide)」在浏览器里直接改写 Python 实时对比。
+
+Drag any exported `.zptel.json` into [https://zp77book.github.io/#lab](https://zp77book.github.io/#lab) (100% local, zero upload) — or launch the on-demand Pyodide Live Python Sandbox right in the browser to race against the official Rust/WASM ghost car.
+
+## Quickstart
+
+在仓库根目录、已激活的 Python 虚拟环境内运行。Run in a virtual environment from the repository root. CI targets Python 3.11 and 3.12.
+
+```bash
+python -m pip install -e ".[dev,notebooks]"
 python scripts/run_all.py
+pytest -v
 ```
 
-生成的 300 dpi 暗色主题论文级图表与指标归档输出至 `figures/`：
-- `figures/fig01_jiading_160kph_comparison.png`
-- `figures/fig02_finland_140kph_friction_circle.png`
-- `figures/fig03_cup37_force_control.png`
-- `figures/simulation_metrics.json`
+只运行仿真和测试可安装 `.[dev]`。首次出图前请安装中文字体，例如 Windows 的微软雅黑或 Linux 的 `fonts-noto-cjk`。
 
-### 3. 运行自动化物理边界单元测试 / Run Unit Tests
+For a lighter installation, use `.[dev]`. Install a CJK font before rendering the bilingual figures.
 
 ```bash
-pytest
+zero-ring-sim --scenario jeddah --output-dir figures
+python scripts/run_all.py --scenario cup37
 ```
 
----
+`--scenario` accepts `all` (default), `jiading`, `finland`, `cup37`, `jeddah` and `envelope`. The installed CLI defaults to `./figures`. The script defaults to the repository’s `figures/` directory. A single scenario updates its PNG and its own JSON entries. A full run replaces the metrics archive.
 
-## 仓库结构 / Repository Structure
+## Results
+
+**默认参数下的数值结果 · Simulated results**　[原始指标 / Machine-readable metrics](figures/simulation_metrics.json)
+
+| Experiment · 实验 | Conditions · 输入 | Reference · 对照 | Computed result · 结果 |
+| --- | --- | --- | --- |
+| [01 Jiading](#01-jiading) | 160 km/h · μ = 0.32 | 人工修正 / driver peak 2.1757 m | 峰值 / peak **0.1793 m**, final 0.1079 m |
+| [02 Finland](#02-finland) | 140 km/h · μ = 0.14 | 车道半宽 / half-width 1.75 m | **0.715 s** 告警，降至 122.94 km/h，仍越线 / departed |
+| [03 Cup 37](#03-cup-37) | 225 mL · 9 mm freeboard | 开环溢出 / open-loop spill | **0.0783 N** peak-to-peak, 3.551 mm rise, no spill |
+| [04 Jeddah](#04-jeddah) | 120 km/h · μ = 0.48 · 34 m/s | 人工修正 / driver peak 5.2251 m | 峰值 / peak **0.1078 m**, final 0.0118 m |
+| [05 Operating envelope](#05-operating-envelope) | 3 winds × 56 μ × 21 speeds | 3,528 paired cases | **2,241** stable · **250** decel and settle · **1,037** outside |
+
+### 01 Jiading
+
+嘉定湿滑油膜与碎冰。两组驾驶员均延迟 280 ms。右前轮在 0.50 s 失效后，先求三轮平均再沿时间取最小值得 **35.81%**。最吃力单轮仅剩 **26.93%**。
+
+The minimum three-wheel average and the worst single tire answer different questions. Panel (d) reports both. The single-wheel margin equals 1 − max ρ over healthy wheels after the failure.
+
+![嘉定 160 km/h · Trajectory, excursion, yaw rate and individual wheel torques](figures/fig01_jiading_160kph_comparison.png)
+
+### 02 Finland
+
+芬兰黑冰与阵风。左前轮峰值利用率达到 1.0000，横摆力矩缺口峰值 **1,724.50 N·m**。发出 `EARLY_DECEL_REQUEST` 后，横移仍达到 **8.9985 m**。
+
+The warning requests a speed reduction. Even with that intervention the vehicle leaves the lane. The three peak tire utilizations are 1.0000, 0.9884 and 0.8940, at potentially different instants.
+
+![芬兰 140 km/h · Combined tire forces, remaining margin and yaw deficit](figures/fig02_finland_140kph_friction_circle.png)
+
+### 03 Cup 37
+
+[纸杯源码 / Cup control](src/zero_ring_sim/cup37_control.py) · [交互实验 / Notebook](notebooks/02_cup37_semg_impedance.ipynb)
+
+初始水面距杯沿 9 mm。开环 **34.069 mm** 是忽略溢出后失水的理论等效抬升，杯子已经洒水。闭环试验中，提杯及保持段平均夹力 2.4201 N，最大跟踪误差 0.0339 N。
+
+A calibrated reference electrode reduces a synthetic 180 μV shoulder spike to a 2.777 μV peak residual. The fast filter’s energy-centroid delay is **3.293 ms**. The separate 4 Hz envelope filter has **56.267 ms** DC group delay. The sub-8 ms target applies only to the fast channel.
+
+![37 号纸杯 · Synthetic sEMG, force corridor, wall indentation and freeboard](figures/fig03_cup37_force_control.png)
+
+### 04 Jeddah
+
+吉达 34 m/s 基准横风叠加湍流。4.5 s 窗口内，横摆角速度绝对值从峰值 0.07151 降至 0.00053 rad/s。单独将基准风速提高到 **60 m/s**，系统在 **0.540 s** 告警，横移达到 **7.2414 m**。
+
+固定车辆风扰，改用 16 组导航噪声，未定锚融合方案每百米漂移的均值为 **4.021 m**，样本标准差为 **0.200 m**。32 km 终点误差中位数从纯里程与惯导的 2,268.95 m 降至融合并定锚后的 **52.19 m**。定锚需要辨认已测绘地标，单独收到预警无法定位。
+
+On the default 32 km run (seed 77), unanchored gear and pace-note fusion drifts **4.315 m RMS per 100 m**. One time-stamped warning matched to a surveyed landmark at 14.2 km cuts the final position error from 1,364.23 m to **18.88 m**. Odometry alone ends 2,463.11 m off. The landmark provides the position information.
+
+![吉达黑风暴 · Lane departure, yaw and energy, signed torques and navigation uncertainty](figures/fig04_jeddah_34ms_crosswind.png)
+
+### 05 Operating envelope
+
+80–180 km/h、μ = 0.10–0.65，三档侧风，每格使用相同阵风积分两次。黄色 250 格在告警、降速后回稳。忽略减速请求的对照也全部回稳，其中 230 格执行减速后增大了单轮末态裕度。另有 5 格只有忽略减速请求才通过末态验收。
+
+The red cells fail at least one finite-window check. Of 1,037 such cells, **758** cross the lane line. In **858** the instantaneous external lateral load exceeds even the total tire-force budget at some point. Those two counts overlap. Open markers project the original Jiading and Finland cases onto nearby wind slices. The filled Jeddah marker is on its actual slice.
+
+![适用边界 · Paired numerical sweeps at 0, 18 and 34 m/s](figures/fig05_operating_envelope_phase.png)
+
+## Notebooks
+
+两个文件都已嵌入运行结果。Open on GitHub or run `jupyter lab` after the full installation.
+
+- [01 · Vehicle dynamics / 车辆动力学与边界](notebooks/01_zero_ring_vehicle_dynamics.ipynb) — 运行首个代码单元后，末尾沙盒可单独修改 `v0`、`mu`、`wind_ms`。Change the inputs and rerun the last cell for a fresh trajectory.
+- [02 · Cup 37 / 肌电与阻抗控制](notebooks/02_cup37_semg_impedance.ipynb) — 调整抬肩尖峰、震颤、注水比例和夹力。Inspect the injection, residual, timing and closed-loop replay.
+
+## Repository
 
 ```text
 zero-ring-sim/
-├── docs/
-│   └── ZP-TR-01_Technical_Report.md          # ZP-TR-01 中英双语摘要＋公式推导＋边界说明报告
-├── figures/
-│   ├── fig01_jiading_160kph_comparison.png   # 嘉定 160 km/h 轨迹/横摆/扭矩矢量对比图
-│   ├── fig02_finland_140kph_friction_circle.png  # 芬兰 140 km/h 三轮摩擦圆饱和与越界告警图
-│   ├── fig03_cup37_force_control.png         # 37 号纸杯 sEMG-阻抗力控与零洒水验证图
-│   └── simulation_metrics.json               # 自动化复现指标归档
-├── scripts/
-│   └── run_all.py                            # 一键运行全部场景与出图脚本
-├── src/
-│   └── zero_ring_sim/
-│       ├── __init__.py
-│       ├── vehicle_dynamics.py               # 模块 A：3-DOF+四轮非线性动力学 & 零环 1.0 容错分配
-│       ├── cup37_control.py                  # 模块 B：37 号纸杯 sEMG 滤波与导纳-阻抗力控闭环
-│       └── plotting.py                       # 论文级暗色主题出图模块 (#0D1117 / 钛银 / #FF5A1F)
-├── tests/
-│   └── test_scenarios.py                     # pytest 物理边界与指标断言测试集
-├── LICENSE                                   # MIT License
-├── pyproject.toml
-└── requirements.txt
+├── crates/zero-ring-core/      Rust 1000 Hz SSOT (WASM + PyO3)
+├── src/zero_ring_sim/
+│   ├── _backend.py             Auto Rust/Python backend selector
+│   ├── vehicle_dynamics.py     Jiading and Finland · 联合滑移
+│   ├── cup37_control.py        sEMG and grasp · 纸杯
+│   ├── jeddah_storm.py         Crosswind and navigation · 吉达
+│   ├── operating_envelope.py   Paired parameter sweeps · 相图
+│   ├── controller_template.py  40-line moddable controller plugin · 魔改模板
+│   ├── telemetry.py            zptel/v1.0 black-box protocol · 黑匣子协议
+│   ├── plotting.py             300 dpi charts · 出图
+│   └── cli.py                  Installed command · 命令行
+├── examples/                   jeddah_custom_40ms.zptel.json
+├── scripts/run_all.py          Source-tree entry point
+├── notebooks/                  Executed experiments
+├── figures/                    PNGs and simulation_metrics.json
+├── docs/                       ZP-TR-01
+├── tests/                      Physics, Rust/Python parity, CLI
+└── .github/workflows/ci.yml    Rust + Python 3.11/3.12 + Maturin CI
 ```
 
----
+## Scope
 
-## 许可与声明 / License & Disclaimer
+车队、人物和赛段情境取自小说。输入为建模假设，仿真结果只适用于约定的模型和时间窗。四电机独立驱动属于小说中的原型车设定。模型没有验证真实赛车或医疗器械的安全性。
 
-Released under the [MIT License](LICENSE). This repository is an open-source educational and companion engineering simulation for the novel *ZERO-POINT (《零点》)* ([https://zp77book.github.io/](https://zp77book.github.io/)). See Section 5 of [`docs/ZP-TR-01_Technical_Report.md`](docs/ZP-TR-01_Technical_Report.md) for a rigorous separation between fictional narrative settings and real-world automotive / prosthetics physical limits.
+The team and scenarios are fictional. These simulations use synthetic inputs, idealized sensing and simplified physics. They provide no vehicle certification, clinical validation or guarantee of safe operation. See [assumptions and derivations](docs/ZP-TR-01_Technical_Report.md). Code released under the [MIT License](LICENSE).

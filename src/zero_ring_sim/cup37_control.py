@@ -29,6 +29,8 @@ from dataclasses import dataclass
 import numpy as np
 from scipy import signal
 
+from ._backend import BackendName, rust_core, use_rust
+
 GRAVITY: float = 9.81
 FINGER_NAMES: tuple[str, str, str, str, str] = ("Thumb", "Index", "Middle", "Ring", "Pinky")
 # Opposing-thumb equilibrium: Thumb = 1.0 * F_n, sum(4 fingers) = 1.0 * F_n
@@ -133,7 +135,7 @@ class Cup37Result:
     arm_disturbance_mm: np.ndarray
     lift_z_m: np.ndarray
     lift_az_mps2: np.ndarray
-    water_rise_mm: np.ndarray
+    water_rise_mm: np.ndarray       # Unconstrained equivalent, including after first overflow
     slosh_mm: np.ndarray
     freeboard_mm: float
 
@@ -153,9 +155,60 @@ class Cup37Result:
     slipped: bool
     spilled: bool
 
+    @property
+    def theoretical_unconstrained_water_rise_mm(self) -> float:
+        """Peak squeeze + slosh without draining liquid after rim crossing.
+
+        The trajectory after the first overflow indicates a failure margin. It
+        cannot predict the retained water level or the volume actually spilled.
+        """
+        return self.max_water_rise_mm
+
+    @property
+    def rim_height_mm(self) -> float:
+        """Rim height relative to the initial water surface (freeboard)."""
+        return self.freeboard_mm
+
+
+@dataclass(frozen=True)
+class Cup37SignalProbe:
+    """Independent reference-electrode crosstalk experiment on the same MUAP trace."""
+
+    t: np.ndarray
+    baseline_uv: np.ndarray
+    injected_uv: np.ndarray
+    corrected_uv: np.ndarray
+    fast_filter_delay_ms: float
+    envelope_delay_ms: float
+
+    def metrics(self) -> dict[str, float]:
+        """Peak suppression includes the noise added by the reference channel."""
+        peak = float(np.max(np.abs(self.injected_uv)))
+        residual = float(np.max(np.abs(self.corrected_uv - self.baseline_uv)))
+        return {
+            "injected_peak_uv": peak,
+            "residual_peak_uv": residual,
+            "attenuation_db": float(20 * np.log10(peak / residual)),
+            "fast_filter_delay_ms": self.fast_filter_delay_ms,
+            "envelope_delay_ms": self.envelope_delay_ms,
+        }
+
+
+def _fast_filter(samples: np.ndarray, fs: float) -> np.ndarray:
+    """Causal acquisition channel upstream of rectification."""
+    notch = signal.iirnotch(50.0, Q=30.0, fs=fs)
+    band = signal.butter(4, [20.0, 400.0], btype="band", fs=fs)
+    return signal.lfilter(*band, signal.lfilter(*notch, samples))
+
+
+def _envelope(samples: np.ndarray, fs: float) -> np.ndarray:
+    rectified = np.abs(_fast_filter(samples, fs)) / np.sqrt(2.0 / np.pi)
+    low_pass = signal.butter(2, 4.0, fs=fs)
+    return np.maximum(0.0, signal.lfilter(*low_pass, rectified))
+
 
 def _generate_and_filter_semg(
-    t: np.ndarray, p: Cup37Parameters, rng: np.random.Generator
+    t: np.ndarray, p: Cup37Parameters, rng: np.random.Generator, override_uv: np.ndarray | None = None
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Generate realistic noisy forearm sEMG and apply causal real-time filtering.
 
@@ -196,20 +249,63 @@ def _generate_and_filter_semg(
     )
     semg_raw = intent_true * carrier + hum_50hz + baseline_noise + motion_artifact
 
-    # Causal real-time DSP conditioning chain:
-    # 1) 50 Hz IIR Notch filter
-    b_notch, a_notch = signal.iirnotch(50.0 / (0.5 * fs), Q=30.0)
-    s_notched = signal.lfilter(b_notch, a_notch, semg_raw)
-    # 2) 20-400 Hz 4th-order Butterworth bandpass (rejects DC & low-freq motion artifact)
-    b_bp, a_bp = signal.butter(4, [20.0 / (0.5 * fs), 400.0 / (0.5 * fs)], btype="band")
-    s_bp = signal.lfilter(b_bp, a_bp, s_notched)
-    # 3) Full-wave rectification (mean of |N(0,1)| is sqrt(2/pi) ~= 0.7979)
-    s_rect = np.abs(s_bp) / np.sqrt(2.0 / np.pi)
-    # 4) Causal 2nd-order Butterworth envelope low-pass @ 4.0 Hz
-    b_env, a_env = signal.butter(2, 4.0 / (0.5 * fs), btype="low")
-    semg_env = np.maximum(0.0, signal.lfilter(b_env, a_env, s_rect))
+    # Always consume the same synthetic draw so replay leaves tactile noise unchanged.
+    if override_uv is not None:
+        semg_raw = np.asarray(override_uv, dtype=float) / 1000.0
+        if semg_raw.shape != t.shape or not np.isfinite(semg_raw).all():
+            raise ValueError("Expected one finite sEMG sample in microvolts per time step")
+    return intent_true, semg_raw, _envelope(semg_raw, fs)
 
-    return intent_true, semg_raw, semg_env
+
+def run_cup37_signal_probe(
+    params: Cup37Parameters | None = None, *, pulse_uv: float = 180.0, backend: BackendName = "auto"
+) -> Cup37SignalProbe:
+    """Calibrate a causal, three-tap reference canceller on an independent trial.
+
+    One synthetic amplitude unit represents 1 mV. The shoulder reference is
+    assumed to have no volitional forearm component. Both reference recordings
+    have 1 μV RMS electronics noise. The simultaneous reference uses no lookahead.
+    The fast-channel impulse energy centroid measures digital filtering only.
+    """
+    p = params or Cup37Parameters()
+    if not np.isfinite(pulse_uv) or pulse_uv <= 0 or not 0 < p.jolt1_time < p.duration:
+        raise ValueError("Use a finite positive pulse and an in-window shoulder jolt")
+    if use_rust(backend) and p == Cup37Parameters(seed=p.seed):
+        raw = rust_core.run_cup37_signal_probe_rs(int(p.seed), float(pulse_uv))
+        return Cup37SignalProbe(
+            t=np.asarray(raw["t"], dtype=float),
+            baseline_uv=np.asarray(raw["baseline_uv"], dtype=float),
+            injected_uv=np.asarray(raw["injected_uv"], dtype=float),
+            corrected_uv=np.asarray(raw["corrected_uv"], dtype=float),
+            fast_filter_delay_ms=float(raw["fast_filter_delay_ms"]),
+            envelope_delay_ms=float(raw["envelope_delay_ms"]),
+        )
+    fs = p.fs
+    t = np.linspace(0, p.duration, round(fs * p.duration) + 1)
+    _, raw, _ = _generate_and_filter_semg(t, p, np.random.default_rng(p.seed))
+    baseline = raw * 1000.0
+    rng = np.random.default_rng([p.seed, 37])
+
+    # Identify the leakage path from a separate shoulder-only calibration.
+    # Truth is used for synthetic signal generation, never by the estimator.
+    path = np.array([0.76, 0.22, 0.02])
+    shoulder = rng.normal(0, 65.0, round(fs))
+    measured = shoulder + rng.normal(size=shoulder.size)
+    leakage = signal.lfilter(path, [1], shoulder) + rng.normal(size=shoulder.size)
+    design = np.lib.stride_tricks.sliding_window_view(measured, path.size)[:, ::-1]
+    taps = np.linalg.lstsq(design, leakage[path.size-1:], rcond=None)[0]
+
+    pulse = np.exp(-0.5 * ((t - p.jolt1_time) / 0.0015) ** 2)
+    pulse *= pulse_uv / signal.lfilter(path, [1], pulse).max()
+    injected = signal.lfilter(path, [1], pulse)
+    reference = pulse + rng.normal(size=t.size)
+    corrected = baseline + injected - signal.lfilter(taps, [1], reference)
+
+    impulse = signal.unit_impulse(round(3 * fs))
+    energy = _fast_filter(impulse, fs) ** 2
+    fast_ms = float(np.average(np.arange(energy.size), weights=energy) * 1000.0 / fs)
+    _, delay = signal.group_delay(signal.butter(2, 4.0, fs=fs), w=[0.0], fs=fs)
+    return Cup37SignalProbe(t, baseline, injected, corrected, fast_ms, float(delay[0] * 1000.0 / fs))
 
 
 def _lift_kinematics(t: np.ndarray, p: Cup37Parameters) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
@@ -259,7 +355,11 @@ def _cup_wall_force(
 
 
 def simulate_cup37(
-    closed_loop: bool = True, params: Cup37Parameters | None = None
+    closed_loop: bool = True,
+    params: Cup37Parameters | None = None,
+    *,
+    semg_uv: np.ndarray | None = None,
+    backend: BackendName = "auto",
 ) -> Cup37Result:
     """Run Cup #37 5-finger sEMG bionic hand grasp-lift-hold simulation.
 
@@ -270,14 +370,61 @@ def simulate_cup37(
         regulation + safety corridor clamping.
         If False, runs an open-loop proportional sEMG baseline (no force feedback),
         demonstrating why sEMG ripple + forearm tremor crush the thin paper cup.
+    semg_uv : optional array
+        Replay one sample per control step in μV, e.g. a corrected crosstalk trial.
+    backend : {'auto', 'rust', 'python'}
+        Select native Rust (`_rust_core`) or pure-Python reference engine.
     """
     p = params if params is not None else Cup37Parameters()
+    n = int(round(p.duration * p.fs)) + 1
+    if semg_uv is not None:
+        arr_ov = np.asarray(semg_uv, dtype=float)
+        if arr_ov.shape != (n,) or not np.isfinite(arr_ov).all():
+            raise ValueError("Expected one finite sEMG sample in microvolts per time step")
+        ov_list = arr_ov.tolist()
+    else:
+        ov_list = None
+    if use_rust(backend) and p == Cup37Parameters(seed=p.seed):
+        raw = rust_core.simulate_cup37_rs(bool(closed_loop), int(p.seed), ov_list)
+        return Cup37Result(
+            mode_name=str(raw["mode_name"]),
+            closed_loop=bool(raw["closed_loop"]),
+            t=np.asarray(raw["t"], dtype=float),
+            semg_raw=np.asarray(raw["semg_raw"], dtype=float),
+            semg_env=np.asarray(raw["semg_env"], dtype=float),
+            f_ref=np.asarray(raw["f_ref"], dtype=float),
+            f_contact=np.asarray(raw["f_contact"], dtype=float),
+            f_meas=np.asarray(raw["f_meas"], dtype=float),
+            f_fingers=np.asarray(raw["f_fingers"], dtype=float),
+            f_slip_min=np.asarray(raw["f_slip_min"], dtype=float),
+            f_buckle_limit=np.asarray(raw["f_buckle_limit"], dtype=float),
+            delta_wall_mm=np.asarray(raw["delta_wall_mm"], dtype=float),
+            arm_disturbance_mm=np.asarray(raw["arm_disturbance_mm"], dtype=float),
+            lift_z_m=np.asarray(raw["lift_z_m"], dtype=float),
+            lift_az_mps2=np.asarray(raw["lift_az_mps2"], dtype=float),
+            water_rise_mm=np.asarray(raw["water_rise_mm"], dtype=float),
+            slosh_mm=np.asarray(raw["slosh_mm"], dtype=float),
+            freeboard_mm=float(raw["freeboard_mm"]),
+            steady_force_mean=float(raw["steady_force_mean"]),
+            steady_force_p2p=float(raw["steady_force_p2p"]),
+            steady_force_max_err=float(raw["steady_force_max_err"]),
+            steady_force_rms_err=float(raw["steady_force_rms_err"]),
+            max_contact_force=float(raw["max_contact_force"]),
+            min_hold_force=float(raw["min_hold_force"]),
+            min_margin_to_buckle=float(raw["min_margin_to_buckle"]),
+            min_margin_to_slip=float(raw["min_margin_to_slip"]),
+            steady_indentation_mm=float(raw["steady_indentation_mm"]),
+            max_indentation_mm=float(raw["max_indentation_mm"]),
+            max_water_rise_mm=float(raw["max_water_rise_mm"]),
+            buckled=bool(raw["buckled"]),
+            slipped=bool(raw["slipped"]),
+            spilled=bool(raw["spilled"]),
+        )
     rng = np.random.default_rng(p.seed)
     dt = 1.0 / p.fs
-    n = int(round(p.duration * p.fs)) + 1
     t = np.linspace(0.0, p.duration, n)
 
-    intent_true, semg_raw, semg_env = _generate_and_filter_semg(t, p, rng)
+    _, semg_raw, semg_env = _generate_and_filter_semg(t, p, rng, semg_uv)
     lift_z, lift_az, d_arm = _lift_kinematics(t, p)
 
     # Lateral wrist sway acceleration exciting liquid sloshing
@@ -401,6 +548,8 @@ def simulate_cup37(
         if buckled:
             # Permanent wall fold dramatically reduces internal cup volume
             squeeze_rise += 3.8 * max(0.0, delta - p.delta_crit)
+        # Continue without volume loss to quantify overshoot beyond the rim.
+        # This is a theoretical equivalent once overflow or grasp failure occurs.
         water_rise = squeeze_rise + abs(eta_slosh)
 
         # Log current sample
@@ -421,14 +570,14 @@ def simulate_cup37(
                 f_meas_prev = 0.0
             else:
                 e_f = f_ref[i] - f_meas
-                # Derivative on measurement (avoids setpoint kick) with 120 Hz LPF
+                # Derivative on measurement (avoids setpoint kick), 3 ms smoothing
                 df_dt = (f_meas - f_meas_prev) / dt
                 f_meas_prev = f_meas
                 de_filt += (-df_dt - de_filt) * (dt / 0.003)
                 int_err = float(np.clip(int_err + e_f * dt, -0.10, 0.10))
 
                 # Virtual admittance-impedance dynamics: M_d*x_dd + B_d*x_d + K_d*x = F_ctrl
-                # Semi-implicit symplectic integration (unconditionally stable for M_d, B_d)
+                # Semi-implicit update with implicit damping
                 f_ctrl = p.kp_force * e_f + p.ki_force * int_err + p.kd_force * de_filt
                 v_adm = (v_adm + (dt / p.m_d) * (f_ctrl - p.k_d * x_adm)) / (1.0 + (p.b_d / p.m_d) * dt)
                 v_adm = float(np.clip(v_adm, -p.max_finger_vel, p.max_finger_vel))
@@ -476,7 +625,8 @@ def simulate_cup37(
     steady_indentation_mm = float(np.mean(delta_mm_out[hold_mask]))
     max_indentation_mm = float(np.max(delta_mm_out))
     max_water_rise_mm = float(np.max(water_rise_mm_out))
-    freeboard_mm = p.freeboard_m * 1000.0
+    freeboard_mm = round(p.freeboard_m * 1000.0, 12)
+    # Conservative loss-of-grasp rule: slip or buckling also fails the spill check.
     spilled = bool(max_water_rise_mm >= freeboard_mm or buckled or slipped)
 
     return Cup37Result(

@@ -1,0 +1,26 @@
+[package]
+name = "zero-ring-core"
+version = "4.0.0"
+edition = "2021"
+description = "Single-source-of-truth 1000 Hz Rust physics kernel for ZERO-POINT (《零点》) — compiles to WASM and PyO3"
+license = "MIT"
+repository = "https://github.com/zp77book/zero-ring-sim"
+
+[lib]
+name = "zero_ring_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+default = []
+wasm = ["dep:wasm-bindgen"]
+python = ["dep:pyo3"]
+
+[dependencies]
+wasm-bindgen = { version = "=0.2.130", optional = true }
+pyo3 = { version = "0.23", features = ["extension-module", "abi3-py310", "generate-import-lib"], optional = true }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

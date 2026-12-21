@@ -22,8 +22,8 @@ Engineering Principle:
         sqrt(F_tx^2 + F_ty^2) <= mu * F_z
     Zero-Ring 1.0 never fabricates grip beyond physical adhesion limits. When
     remaining healthy wheels saturate their combined-slip friction circles under
-    extreme low-mu + crosswind disturbances (Professor Lin's boundary '*'), the
-    supervisor transitions to FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST.
+    extreme low-mu + crosswind disturbances, the boundary supervisor in
+    the tribute to Professor Lin (林教授) transitions to FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST.
 """
 
 from __future__ import annotations
@@ -33,6 +33,8 @@ from enum import Enum
 from typing import Callable, Optional
 
 import numpy as np
+
+from ._backend import BackendName, rust_core, use_rust
 
 WHEEL_NAMES: tuple[str, str, str, str] = ("FL", "FR", "RL", "RR")
 GRAVITY: float = 9.81
@@ -52,7 +54,7 @@ class VehicleParams:
     """Physical parameters of the Jingxing Zero-Point Racing (#77) 4WD EV prototype.
 
     Four inboard sprung-mass independent electric motors drive each wheel via
-    half-shafts, minimizing unsprung mass while providing sub-millisecond
+    half-shafts, minimizing unsprung mass while providing
     independent positive/negative torque vectoring.
     """
 
@@ -85,7 +87,7 @@ class VehicleParams:
 
     # Inboard independent electric drive motors (per corner)
     t_motor_max: float = 850.0    # Max wheel-side torque (drive or regen) [N*m]
-    tau_motor: float = 0.003      # Sub-millisecond inverter + torque response lag [s]
+    tau_motor: float = 0.003      # Equivalent inverter + torque response lag [s]
     tau_load_transfer: float = 0.020  # Suspension load-transfer filter time constant [s]
 
     @property
@@ -122,7 +124,7 @@ class ZeroRingControllerParams:
 
     enabled: bool = True
     control_dt: float = 0.001         # 1000 Hz control loop [s]
-    fault_detect_delay: float = 0.003 # Sub-millisecond observer confirmation [s]
+    fault_detect_delay: float = 0.003 # Three-millisecond observer confirmation [s]
 
     # High-level direct yaw-moment stabilization gains
     k_r: float = 10500.0              # Yaw rate damping [N*m/(rad/s)]
@@ -143,7 +145,7 @@ class ZeroRingControllerParams:
     slip_guard_start: float = 0.80    # Fraction of kappa_peak where slip guard activates
     slip_guard_gain: float = 4200.0   # Proportional slip-ratio restoring torque gain [N*m]
 
-    # Friction-circle saturation supervisor (Professor Lin's boundary '*')
+    # Friction-circle saturation supervisor (Professor Lin (林教授), '*')
     sat_rho_thresh: float = 0.93      # Per-wheel combined-slip utilization threshold
     sat_margin_thresh: float = 0.14   # Mean residual friction-circle margin threshold
     sat_deficit_thresh: float = 160.0 # Yaw-moment allocation deficit threshold [N*m]
@@ -221,6 +223,16 @@ class SimulationResult:
     boundary_alarm_time: Optional[float]
     boundary_alarm_label: str
     final_speed_kph: float
+
+    @property
+    def min_avg_margin(self) -> float:
+        """Smallest post-fault average headroom across the three healthy wheels."""
+        return self.min_residual_margin
+
+    @property
+    def min_single_wheel_margin(self) -> float:
+        """Smallest headroom of any healthy wheel at any post-fault sample."""
+        return 1.0 - self.max_healthy_rho
 
 
 def crosswind_profile(t: float, cfg: ScenarioConfig) -> float:
@@ -390,7 +402,7 @@ def allocate_three_wheel_torques(
                    F_xi = 0              for faulted wheel
 
     Uses exact coordinate descent on this 3-variable strongly convex quadratic
-    (converges to machine precision in ~20 iterations, deterministic, <5 us).
+    (fixed budget of 25 sweeps, no wall-clock guarantee).
     """
     active_idx = np.where(active_mask)[0]
     fx_alloc = np.zeros(4, dtype=float)
@@ -424,8 +436,129 @@ def allocate_three_wheel_torques(
     return fx_alloc, mz_avail
 
 
-def simulate_vehicle(cfg: ScenarioConfig) -> SimulationResult:
+def _simulate_vehicle_rust(cfg: ScenarioConfig) -> SimulationResult:
+    vp = cfg.vehicle
+    dp = cfg.driver
+    cp = cfg.controller
+    payload = {
+        "name": cfg.name,
+        "v0_kph": float(cfg.v0_kph),
+        "mu": float(cfg.mu),
+        "duration": float(cfg.duration),
+        "dt": float(cfg.dt),
+        "n_substeps": int(cfg.n_substeps),
+        "fault_time": float(cfg.fault_time),
+        "fault_wheel": int(cfg.fault_wheel),
+        "fault_burst_tau": float(cfg.fault_burst_tau),
+        "fault_drag_mu_ratio": float(cfg.fault_drag_mu_ratio),
+        "fault_lat_mu_ratio": float(cfg.fault_lat_mu_ratio),
+        "fault_steer_kick_rad": float(cfg.fault_steer_kick_rad),
+        "fault_steer_kick_decay": float(cfg.fault_steer_kick_decay),
+        "lane_half_width": float(cfg.lane_half_width),
+        "crosswind_base_mps": float(cfg.crosswind_base_mps),
+        "crosswind_gust_mps": float(cfg.crosswind_gust_mps),
+        "crosswind_gust_start": float(cfg.crosswind_gust_start),
+        "crosswind_gust_ramp": float(cfg.crosswind_gust_ramp),
+        "mass": float(vp.mass),
+        "iz": float(vp.iz),
+        "lf": float(vp.lf),
+        "lr": float(vp.lr),
+        "tf": float(vp.tf),
+        "tr": float(vp.tr),
+        "h_cg": float(vp.h_cg),
+        "rw": float(vp.rw),
+        "jw": float(vp.jw),
+        "roll_stiff_front": float(vp.roll_stiff_front),
+        "cd_a": float(vp.cd_a),
+        "cl_a": float(vp.cl_a),
+        "downforce_front_frac": float(vp.downforce_front_frac),
+        "af_side_ref": float(vp.af_side_ref),
+        "cy_max": float(vp.cy_max),
+        "x_cp": float(vp.x_cp),
+        "pacejka_b": float(vp.pacejka_b),
+        "pacejka_c": float(vp.pacejka_c),
+        "pacejka_e": float(vp.pacejka_e),
+        "kappa_peak": float(vp.kappa_peak),
+        "alpha_peak": float(vp.alpha_peak),
+        "c_roll": float(vp.c_roll),
+        "t_motor_max": float(vp.t_motor_max),
+        "tau_motor": float(vp.tau_motor),
+        "tau_load_transfer": float(vp.tau_load_transfer),
+        "reaction_delay": float(dp.reaction_delay),
+        "kp_y": float(dp.kp_y),
+        "kp_psi": float(dp.kp_psi),
+        "kd_r": float(dp.kd_r),
+        "max_steer": float(dp.max_steer),
+        "max_steer_rate": float(dp.max_steer_rate),
+        "tau_steer": float(dp.tau_steer),
+        "enabled": bool(cp.enabled),
+        "control_dt": float(cp.control_dt),
+        "fault_detect_delay": float(cp.fault_detect_delay),
+        "k_r": float(cp.k_r),
+        "k_psi": float(cp.k_psi),
+        "k_beta": float(cp.k_beta),
+        "k_y": float(cp.k_y),
+        "k_ydot": float(cp.k_ydot),
+        "mz_cmd_max": float(cp.mz_cmd_max),
+        "tau_dob": float(cp.tau_dob),
+        "alloc_margin": float(cp.alloc_margin),
+        "w_mz": float(cp.w_mz),
+        "w_fx": float(cp.w_fx),
+        "w_balance": float(cp.w_balance),
+        "slip_guard_start": float(cp.slip_guard_start),
+        "slip_guard_gain": float(cp.slip_guard_gain),
+        "sat_rho_thresh": float(cp.sat_rho_thresh),
+        "sat_margin_thresh": float(cp.sat_margin_thresh),
+        "sat_deficit_thresh": float(cp.sat_deficit_thresh),
+        "sat_hold_time": float(cp.sat_hold_time),
+        "early_decel_mu_frac": float(cp.early_decel_mu_frac),
+    }
+    raw = rust_core.simulate_vehicle_rs(payload)
+    return SimulationResult(
+        scenario_name=raw["scenario_name"],
+        t=np.asarray(raw["t"], dtype=float),
+        vx=np.asarray(raw["vx"], dtype=float),
+        vy=np.asarray(raw["vy"], dtype=float),
+        r=np.asarray(raw["r"], dtype=float),
+        x_pos=np.asarray(raw["x_pos"], dtype=float),
+        y_pos=np.asarray(raw["y_pos"], dtype=float),
+        psi=np.asarray(raw["psi"], dtype=float),
+        beta=np.asarray(raw["beta"], dtype=float),
+        delta=np.asarray(raw["delta"], dtype=float),
+        omega=np.asarray(raw["omega"], dtype=float),
+        fz=np.asarray(raw["fz"], dtype=float),
+        fx_tire=np.asarray(raw["fx_tire"], dtype=float),
+        fy_tire=np.asarray(raw["fy_tire"], dtype=float),
+        t_motor=np.asarray(raw["t_motor"], dtype=float),
+        kappa=np.asarray(raw["kappa"], dtype=float),
+        alpha=np.asarray(raw["alpha"], dtype=float),
+        rho=np.asarray(raw["rho"], dtype=float),
+        residual_margin=np.asarray(raw["residual_margin"], dtype=float),
+        mz_cmd=np.asarray(raw["mz_cmd"], dtype=float),
+        mz_avail=np.asarray(raw["mz_avail"], dtype=float),
+        mz_deficit=np.asarray(raw["mz_deficit"], dtype=float),
+        wind_y=np.asarray(raw["wind_y"], dtype=float),
+        boundary_state=list(raw["boundary_state"]),
+        early_decel_active=np.asarray(raw["early_decel_active"], dtype=bool),
+        max_abs_y=float(raw["max_abs_y"]),
+        final_abs_y=float(raw["final_abs_y"]),
+        max_abs_yaw_rate=float(raw["max_abs_yaw_rate"]),
+        max_abs_beta_deg=float(raw["max_abs_beta_deg"]),
+        lane_departed=bool(raw["lane_departed"]),
+        max_healthy_rho=float(raw["max_healthy_rho"]),
+        min_residual_margin=float(raw["min_residual_margin"]),
+        max_friction_violation=float(raw["max_friction_violation"]),
+        boundary_alarm_triggered=bool(raw["boundary_alarm_triggered"]),
+        boundary_alarm_time=raw["boundary_alarm_time"],
+        boundary_alarm_label=str(raw["boundary_alarm_label"]),
+        final_speed_kph=float(raw["final_speed_kph"]),
+    )
+
+
+def simulate_vehicle(cfg: ScenarioConfig, *, backend: BackendName = "auto") -> SimulationResult:
     """Run closed-loop 3-DOF + 4-wheel nonlinear vehicle dynamics simulation."""
+    if use_rust(backend):
+        return _simulate_vehicle_rust(cfg)
     vp = cfg.vehicle
     dp = cfg.driver
     cp = cfg.controller
@@ -688,7 +821,7 @@ def simulate_vehicle(cfg: ScenarioConfig) -> SimulationResult:
                     t_raw += cp.slip_guard_gain * (-k_lim - kap[w_idx])
                 t_mot_cmd[w_idx] = float(np.clip(t_raw, -vp.t_motor_max, vp.t_motor_max))
 
-            # Friction-circle saturation supervisor (Professor Lin's boundary '*')
+            # Friction-circle saturation supervisor (Professor Lin (林教授), '*')
             # Check physical saturation on remaining healthy wheels
             n_sat = int(np.sum(healthy_rho >= cp.sat_rho_thresh))
             peak_healthy_rho = float(np.max(healthy_rho)) if len(healthy_rho) > 0 else 0.0
@@ -731,6 +864,8 @@ def simulate_vehicle(cfg: ScenarioConfig) -> SimulationResult:
         fx_tire_out[i] = fx_t
         fy_tire_out[i] = fy_t
         t_motor_out[i] = t_motor_act
+        if fault_occurred:
+            t_motor_out[i, cfg.fault_wheel] = 0.0  # effective torque at the disconnected shaft
         kappa_out[i] = kap
         alpha_out[i] = alp
         rho_out[i] = rho
@@ -785,6 +920,9 @@ def simulate_vehicle(cfg: ScenarioConfig) -> SimulationResult:
     max_abs_beta_deg = float(np.rad2deg(np.max(np.abs(beta_out))))
     lane_departed = bool(max_abs_y > cfg.lane_half_width)
     max_healthy_rho = float(np.max(rho_out[post_fault][:, healthy_cols]))
+    # Evaluate against the physical fault instant, including the detection lag.
+    # The controller above still uses only information observable at each step.
+    res_margin_out[post_fault] = 1 - rho_out[post_fault][:, healthy_cols].mean(axis=1)
     min_residual_margin = float(np.min(res_margin_out[post_fault]))
     max_friction_violation = float(np.max(np.hypot(fx_tire_out, fy_tire_out) - cfg.mu * fz_out))
     final_speed_kph = float(vx_out[-1] * 3.6)
@@ -866,10 +1004,10 @@ def make_finland_140kph_scenario() -> ScenarioConfig:
     """Chapter 80 Finland beyond-boundary stress test (140 km/h, ultra-low mu + gale).
 
     Polished black ice (mu=0.14) combined with a strong lateral crosswind gust and
-    FR corner failure drives all remaining three wheels onto the physical friction
-    circle boundary, deterministically triggering:
+    FR corner failure exhaust the available moment before all three tires reach
+    unit utilization. The supervisor triggers:
         FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST
-    honoring Professor Lin's applicability boundary annotation '*'.
+    following the '*' annotation by Professor Lin (林教授).
     """
     return ScenarioConfig(
         name="Finland 140 km/h Over-Limit Stress Test (Zero-Ring 1.0)",

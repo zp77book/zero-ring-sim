@@ -3,14 +3,13 @@
 Visual System:
     - Deep carbon background : #0D1117 (panel #11161E)
     - Titanium silver lines  : #C9D1D9 / #8B949E
-    - Flame orange highlight : #FF5A1F (Jingxing Zero-Point Racing #77)
+    - Flame orange highlight : #FF5A1F (Jingxing Zero-Point Racing (#77))
     - High-contrast accents  : #58A6FF (ice cyan), #F85149 (limit crimson), #3FB950 (safe teal)
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Sequence
 
 import matplotlib
 
@@ -47,6 +46,8 @@ def configure_dark_style() -> None:
     available = {f.name for f in font_manager.fontManager.ttflist}
     cjk_candidates = [
         "Noto Sans SC",
+        "Noto Sans CJK SC",
+        "Noto Sans CJK JP",
         "Microsoft YaHei",
         "Source Han Sans CN",
         "SimHei",
@@ -138,7 +139,7 @@ def plot_jiading_160kph_comparison(
     )
 
     fig.suptitle(
-        "ZERO-RING 1.0  |  嘉定 160 km/h 湿滑油膜碎冰右前轮失效实测复现 (μ = 0.32)",
+        "ZERO-RING 1.0  |  嘉定 160 km/h 湿滑油膜碎冰右前轮失效数值仿真 (μ = 0.32)",
         fontsize=14.0,
         fontweight="bold",
         color=TEXT_PRIMARY,
@@ -147,7 +148,7 @@ def plot_jiading_160kph_comparison(
     fig.text(
         0.5,
         0.920,
-        "Chapter 87 Benchmark · 1000 Hz 3-Wheel Sprung-Motor Torque Vectoring vs. Delayed Human Counter-Steer (FR Fault @ t = 0.50 s)",
+        f"Chapter 87 Benchmark · 1000 Hz 3-Wheel Sprung-Motor Torque Vectoring vs. Delayed Human Counter-Steer (FR Fault @ t = {fault_time:.2f} s)",
         ha="center",
         fontsize=9.6,
         color=SILVER_MUTED,
@@ -157,9 +158,9 @@ def plot_jiading_160kph_comparison(
     ax1 = fig.add_subplot(gs[0, 0])
     _style_axes(ax1)
     x_max = max(float(np.max(res_zr.x_pos)), float(np.max(res_base.x_pos)))
-    ax1.axhspan(-lane_half_width, lane_half_width, color=SAFE_TEAL, alpha=0.055, label="3.5 m Test Lane (±1.75 m)")
+    ax1.axhspan(-lane_half_width, lane_half_width, color=SAFE_TEAL, alpha=0.055, label=f"{2 * lane_half_width:g} m Test Lane (±{lane_half_width:g} m)")
     ax1.axhline(lane_half_width, color=CRIMSON, linestyle="--", linewidth=1.1, alpha=0.85)
-    ax1.axhline(-lane_half_width, color=CRIMSON, linestyle="--", linewidth=1.1, alpha=0.85, label="Lane Boundary (±1.75 m)")
+    ax1.axhline(-lane_half_width, color=CRIMSON, linestyle="--", linewidth=1.1, alpha=0.85, label=f"Lane Boundary (±{lane_half_width:g} m)")
     ax1.axhline(0.0, color=SPINE_COLOR, linestyle=":", linewidth=0.9)
 
     ax1.plot(
@@ -169,7 +170,7 @@ def plot_jiading_160kph_comparison(
         linestyle="--",
         linewidth=1.8,
         alpha=0.88,
-        label=f"No Zero-Ring Baseline (max |Y| = {res_base.max_abs_y:.2f} m, Departed)",
+        label=f"Driver (max |Y| = {res_base.max_abs_y:.2f} m, departed={res_base.lane_departed})",
     )
     ax1.plot(
         res_zr.x_pos,
@@ -181,7 +182,7 @@ def plot_jiading_160kph_comparison(
     idx_f = int(np.argmin(np.abs(res_zr.t - fault_time)))
     ax1.scatter([res_zr.x_pos[idx_f]], [res_zr.y_pos[idx_f]], color=CRIMSON, s=46, zorder=6)
     ax1.annotate(
-        "FR Fault\n(t = 0.50 s)",
+        f"FR Fault\n(t = {fault_time:.2f} s)",
         xy=(res_zr.x_pos[idx_f], res_zr.y_pos[idx_f]),
         xytext=(res_zr.x_pos[idx_f] + 18.0, 0.72),
         fontsize=8.3,
@@ -199,7 +200,7 @@ def plot_jiading_160kph_comparison(
     ax2 = fig.add_subplot(gs[0, 1])
     _style_axes(ax2)
     ax2.axvline(fault_time, color=CRIMSON, linestyle=":", linewidth=1.2, alpha=0.85)
-    ax2.axhline(lane_half_width, color=CRIMSON, linestyle="--", linewidth=1.1, alpha=0.85, label="Lane Limit (1.75 m)")
+    ax2.axhline(lane_half_width, color=CRIMSON, linestyle="--", linewidth=1.1, alpha=0.85, label=f"Lane Limit ({lane_half_width:g} m)")
     ax2.plot(
         res_base.t,
         np.abs(res_base.y_pos),
@@ -231,7 +232,7 @@ def plot_jiading_160kph_comparison(
     ax2.set_ylim(-0.05, max(2.55, res_base.max_abs_y + 0.35))
     ax2.set_xlabel("Time t [s]")
     ax2.set_ylabel("Absolute Lateral Deviation |Y| [m]")
-    ax2.set_title("(b) 横向偏差收敛对比 / Lateral Offset Convergence (~0.18 m)")
+    ax2.set_title(f"(b) 横向偏差收敛对比 / Lateral Offset Convergence ({res_zr.max_abs_y:.2f} m)")
     ax2.legend(loc="upper left", fontsize=8.0)
 
     # --- Panel (c): Yaw Rate r(t) ---
@@ -277,7 +278,8 @@ def plot_jiading_160kph_comparison(
     ax4.text(
         0.98,
         0.07,
-        f"Max Healthy ρ = {res_zr.max_healthy_rho:.2f}  |  Min Margin = {res_zr.min_residual_margin*100:.1f}%\nFriction Circle Violation = 0.00 N",
+        f"Min Avg Margin = {res_zr.min_avg_margin:.1%}\n"
+        f"Min Single-Wheel Margin = {res_zr.min_single_wheel_margin:.1%}",
         transform=ax4.transAxes,
         ha="right",
         va="bottom",
@@ -451,8 +453,8 @@ def plot_finland_140kph_friction_circle(
         ax_c.axvline(res_fin.boundary_alarm_time, color=FLAME_ORANGE, linestyle="-", linewidth=1.8)
 
     mz_req_abs = np.abs(res_fin.mz_cmd)
-    l1 = ax_c.plot(res_fin.t, mz_req_abs, color=FLAME_ORANGE, linewidth=2.1, label="Required Yaw Moment |M_z,cmd|")
-    l2 = ax_c.plot(res_fin.t, res_fin.mz_avail, color=TITANIUM, linewidth=1.8, label="3-Wheel Physical Authority M_z,avail")
+    ax_c.plot(res_fin.t, mz_req_abs, color=FLAME_ORANGE, linewidth=2.1, label="Required Yaw Moment |M_z,cmd|")
+    ax_c.plot(res_fin.t, res_fin.mz_avail, color=TITANIUM, linewidth=1.8, label="Allocator yaw budget M_z,avail")
     ax_c.fill_between(
         res_fin.t,
         res_fin.mz_avail,
@@ -460,7 +462,7 @@ def plot_finland_140kph_friction_circle(
         where=mz_req_abs > res_fin.mz_avail,
         color=CRIMSON,
         alpha=0.25,
-        label="Unachievable Deficit (Physics Limit *)",
+        label="Demand above budget",
     )
     ax_c.set_xlim(0.0, float(res_fin.t[-1]))
     ax_c.set_ylim(0.0, max(2600.0, float(np.max(mz_req_abs)) * 1.15))
@@ -468,11 +470,12 @@ def plot_finland_140kph_friction_circle(
     ax_c.set_ylabel("Yaw Moment [N·m]")
 
     ax_c2 = ax_c.twinx()
+    ax_c2.grid(False)
     ax_c2.spines["top"].set_visible(False)
     ax_c2.spines["right"].set_color(ICE_CYAN)
     ax_c2.tick_params(axis="y", colors=ICE_CYAN)
     ax_c2.yaxis.label.set_color(ICE_CYAN)
-    l3 = ax_c2.plot(
+    ax_c2.plot(
         res_fin.t,
         res_fin.vx * 3.6,
         color=ICE_CYAN,
@@ -520,7 +523,7 @@ def plot_cup37_force_control(
     )
 
     fig.suptitle(
-        "CUP #37  |  37 号薄壁纸杯五指肌电仿生手阻抗力控闭环仿真（九分满温水）",
+        "CUP #37  |  37 号薄壁纸杯五指肌电仿生手阻抗力控闭环仿真",
         fontsize=14.0,
         fontweight="bold",
         color=TEXT_PRIMARY,
@@ -529,7 +532,8 @@ def plot_cup37_force_control(
     fig.text(
         0.5,
         0.920,
-        "Volume IV · Lin Yue (林越) Bionic Hand · Causal sEMG Conditioning + 1000 Hz Admittance/Impedance Force Control (< 0.1 N Ripple, Zero Spill)",
+        f"Volume IV · Lin Yue (林越) · Causal sEMG + 1000 Hz Admittance/Impedance Control"
+        f"    |    Freeboard {res_cl.freeboard_mm:.1f} mm    ·    Force ripple {res_cl.steady_force_p2p:.4f} N",
         ha="center",
         fontsize=9.5,
         color=SILVER_MUTED,
@@ -544,7 +548,8 @@ def plot_cup37_force_control(
     ax1.axvline(3.20, color=AMBER, linestyle=":", linewidth=1.2)
     ax1.axvline(4.65, color=AMBER, linestyle=":", linewidth=1.2, label="Forearm/Shoulder Micro-Jolts")
     ax1.set_xlim(0.0, float(res_cl.t[-1]))
-    ax1.set_ylim(-2.6, 2.6)
+    emg_peak = float(np.max(np.abs(res_cl.semg_raw))) * 1.1
+    ax1.set_ylim(-emg_peak, emg_peak)
     ax1.set_xlabel("Time t [s]")
     ax1.set_ylabel("Normalized sEMG Signal [-]")
     ax1.set_title("(a) 表面肌电（sEMG）原始信号与实时滤波包络 / sEMG Filtering")
@@ -563,7 +568,7 @@ def plot_cup37_force_control(
         where=res_cl.t >= 1.15,
         color=SAFE_TEAL,
         alpha=0.10,
-        label="Safe Corridor (~0.71 N)",
+        label=f"Safe corridor (min {f_buckle - np.max(res_cl.f_slip_min):.3f} N)",
     )
     ax2.plot(
         res_ol.t,
@@ -572,7 +577,7 @@ def plot_cup37_force_control(
         linestyle="--",
         linewidth=1.5,
         alpha=0.82,
-        label="Open-Loop sEMG (Buckles)",
+        label=f"Open-Loop sEMG (buckle={res_ol.buckled})",
     )
     ax2.plot(
         res_cl.t,
@@ -582,10 +587,10 @@ def plot_cup37_force_control(
         label=f"Closed-Loop (P2P {res_cl.steady_force_p2p:.3f} N)",
     )
     ax2.set_xlim(0.0, float(res_cl.t[-1]))
-    ax2.set_ylim(0.0, 3.35)
+    ax2.set_ylim(0.0, 1.15 * max(res_cl.max_contact_force, res_ol.max_contact_force, f_buckle))
     ax2.set_xlabel("Time t [s]")
-    ax2.set_ylabel("Total Pinch Clamping Force F_n [N]")
-    ax2.set_title("(b) 窄安全窗口闭环夹持力收敛 / Force Control (< 0.1 N Ripple)")
+    ax2.set_ylabel("Normal Force per Side F_n [N]")
+    ax2.set_title("(b) 窄安全窗口闭环夹持力收敛 / Force Control")
     ax2.legend(loc="lower left", fontsize=7.0)
 
     # Zoomed inset showing < 0.1 N fluctuation during lift + tremor + shoulder micro-jolts
@@ -595,13 +600,15 @@ def plot_cup37_force_control(
         sp.set_color(FLAME_ORANGE)
         sp.set_linewidth(0.9)
     mask_z = (res_cl.t >= 2.2) & (res_cl.t <= 5.8)
-    ax_ins.axhspan(2.42 - 0.05, 2.42 + 0.05, color=SAFE_TEAL, alpha=0.12)
+    target = float(np.median(res_cl.f_ref[mask_z]))
+    span = max(0.09, float(np.max(np.abs(res_cl.f_contact[mask_z] - target))) * 1.1)
+    ax_ins.axhspan(target - 0.05, target + 0.05, color=SAFE_TEAL, alpha=0.12)
     ax_ins.plot(res_cl.t[mask_z], res_cl.f_ref[mask_z], color=SILVER_MUTED, linestyle=":", linewidth=1.0)
     ax_ins.plot(res_cl.t[mask_z], res_cl.f_contact[mask_z], color=FLAME_ORANGE, linewidth=1.5)
     ax_ins.axvline(3.20, color=AMBER, linestyle=":", linewidth=0.9)
     ax_ins.axvline(4.65, color=AMBER, linestyle=":", linewidth=0.9)
     ax_ins.set_xlim(2.2, 5.8)
-    ax_ins.set_ylim(2.33, 2.51)
+    ax_ins.set_ylim(target - span, target + span)
     ax_ins.tick_params(labelsize=6.8, colors=TITANIUM)
     ax_ins.set_title(f"Zoom: P2P={res_cl.steady_force_p2p:.3f} N | MaxErr={res_cl.steady_force_max_err:.3f} N", fontsize=7.1, color=FLAME_ORANGE, pad=2)
 
@@ -615,14 +622,14 @@ def plot_cup37_force_control(
         color=TITANIUM,
         linestyle="--",
         linewidth=1.7,
-        label=f"Open-Loop Baseline (Collapses to {res_ol.max_indentation_mm:.1f} mm)",
+        label=f"Open-Loop Baseline (max {res_ol.max_indentation_mm:.1f} mm)",
     )
     ax3.plot(
         res_cl.t,
         res_cl.delta_wall_mm,
         color=FLAME_ORANGE,
         linewidth=2.4,
-        label=f"Closed-Loop (Halts @ {res_cl.steady_indentation_mm:.2f} mm — 杯壁微凹停住)",
+        label=f"Closed-Loop (mean {res_cl.steady_indentation_mm:.2f} mm)",
     )
     ax3.fill_between(res_cl.t, 0.0, res_cl.delta_wall_mm, color=FLAME_ORANGE, alpha=0.13)
     ax3.text(
@@ -637,32 +644,32 @@ def plot_cup37_force_control(
         bbox=dict(boxstyle="round,pad=0.35", facecolor="#161B22", edgecolor=SPINE_COLOR, alpha=0.92),
     )
     ax3.set_xlim(0.0, float(res_cl.t[-1]))
-    ax3.set_ylim(0.0, min(9.5, max(5.5, res_ol.max_indentation_mm * 1.08)))
+    ax3.set_ylim(0.0, 1.15 * max(delta_crit_mm, res_ol.max_indentation_mm, res_cl.max_indentation_mm))
     ax3.set_xlabel("Time t [s]")
     ax3.set_ylabel("Cup Wall Radial Indentation δ_wall [mm]")
-    ax3.set_title("(c) 薄壁纸杯凹陷变形与屈曲边界 / Wall Dimple Halt vs. Crush")
+    ax3.set_title("(c) 薄壁纸杯凹陷变形与屈曲边界 / Wall indentation")
     ax3.legend(loc="upper left", fontsize=7.7)
 
     # --- Panel (d): 9/10 Warm Water Freeboard & Spill Verification ---
     ax4 = fig.add_subplot(gs[1, 1])
     _style_axes(ax4)
-    ax4.axhline(res_cl.freeboard_mm, color=CRIMSON, linestyle="--", linewidth=1.6, label=f"9/10 Full Rim Freeboard ({res_cl.freeboard_mm:.1f} mm Spill Limit)")
-    ax4.axhspan(res_cl.freeboard_mm, 13.5, color=CRIMSON, alpha=0.10)
-    ol_rise_clipped = np.minimum(res_ol.water_rise_mm, 13.2)
+    ax4.axhline(res_cl.freeboard_mm, color=CRIMSON, linestyle="--", linewidth=1.6, label=f"Rim freeboard ({res_cl.freeboard_mm:.1f} mm Spill Limit)")
+    top = 1.16 * max(res_ol.max_water_rise_mm, res_cl.max_water_rise_mm, res_cl.freeboard_mm)
+    ax4.axhspan(res_cl.freeboard_mm, top, color=CRIMSON, alpha=0.10)
     ax4.plot(
         res_ol.t,
-        ol_rise_clipped,
+        res_ol.water_rise_mm,
         color=TITANIUM,
         linestyle="--",
         linewidth=1.7,
-        label=f"Open-Loop Baseline (Overflow > {res_cl.freeboard_mm:.0f} mm, SPILLED)",
+        label=f"Open loop · unconstrained {res_ol.max_water_rise_mm:.2f} mm · spill={res_ol.spilled}",
     )
     ax4.plot(
         res_cl.t,
         res_cl.water_rise_mm,
         color=FLAME_ORANGE,
         linewidth=2.4,
-        label=f"Closed-Loop Total Rise (max {res_cl.max_water_rise_mm:.2f} mm, ZERO SPILL)",
+        label=f"Closed loop · peak {res_cl.max_water_rise_mm:.2f} mm · spill={res_cl.spilled}",
     )
     ax4.plot(
         res_cl.t,
@@ -670,28 +677,165 @@ def plot_cup37_force_control(
         color=ICE_CYAN,
         linewidth=1.3,
         alpha=0.85,
-        label="Closed-Loop Slosh Wave |η(t)| (3.56 Hz Mode)",
+        label="Closed-loop slosh |η(t)|",
     )
+    verdict_colour = CRIMSON if res_cl.spilled else SAFE_TEAL
     ax4.text(
         0.98,
-        0.34,
+        0.48,
         f"Closed-Loop Verdict:\nBuckled: {res_cl.buckled}  |  Slipped: {res_cl.slipped}\nSpilled: {res_cl.spilled}  (Margin: {res_cl.freeboard_mm - res_cl.max_water_rise_mm:.2f} mm)",
         transform=ax4.transAxes,
         ha="right",
         va="center",
         fontsize=8.2,
         fontweight="bold",
-        color=SAFE_TEAL,
-        bbox=dict(boxstyle="round,pad=0.38", facecolor="#161B22", edgecolor=SAFE_TEAL, lw=0.9),
+        color=verdict_colour,
+        bbox=dict(boxstyle="round,pad=0.38", facecolor="#161B22", edgecolor=verdict_colour, lw=0.9),
     )
     ax4.set_xlim(0.0, float(res_cl.t[-1]))
-    ax4.set_ylim(0.0, 13.5)
+    ax4.set_ylim(0.0, top)
     ax4.set_xlabel("Time t [s]")
     ax4.set_ylabel("Rim Water Level Rise Δh_squeeze + |η| [mm]")
-    ax4.set_title("(d) 九分满温水液面晃动与零洒水验证 / Freeboard & Zero-Spill Check")
+    ax4.set_title("(d) 液面等效抬升与溢出判定 / Equivalent rise and freeboard")
     ax4.legend(loc="upper left", fontsize=7.6)
 
     _add_footer(fig)
     fig.savefig(out, dpi=300)
     plt.close(fig)
     return out
+
+
+def _export(fig, output_path):
+    out = Path(output_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    _add_footer(fig)
+    fig.savefig(out, dpi=300)
+    plt.close(fig)
+    return out
+
+
+def plot_jeddah_34ms_crosswind(active, baseline, stress, nav, output_path: Path | str) -> Path:
+    """Local fault response (a–c) and full-stage navigation (d) have distinct axes."""
+    from .jeddah_storm import FAULT_TIME, LANE_HALF_WIDTH
+
+    configure_dark_style()
+    fig = plt.figure(figsize=(15, 9.4))
+    grid = fig.add_gridspec(2, 2, left=.065, right=.958, top=.856, bottom=.117,
+                           wspace=.25, hspace=.35)
+    fig.suptitle(f"ZERO-RING 1.0   |   吉达黑风暴   /   Jeddah   ·   {active.wind_ms:g} m/s",
+                 y=.966, size=16, weight="bold")
+    fig.text(.5, .9, f"Ch. 93–98    /    {active.v0_kph:g} km/h    ·    μ = {active.mu:.2f}"
+             f"    ·    FR loss at {FAULT_TIME:.2f} s    ·    1 kHz torque allocation"
+             f"    ·    turbulence seed {active.seed}", ha="center", color=TITANIUM)
+    a, b, c = [fig.add_subplot(grid[i, j]) for i, j in ((0, 0), (0, 1), (1, 0))]
+    for ax in (a, b, c):
+        _style_axes(ax)
+        ax.set_xlim(0, active.t[-1])
+        ax.axvline(FAULT_TIME, color=AMBER, lw=1.15, ls=":")
+        ax.set_xlabel("Time  [s]")
+    a.set_title("(a)  横向偏移  /  Lateral excursion", loc="left")
+    a.axhspan(-LANE_HALF_WIDTH, LANE_HALF_WIDTH, color=SAFE_TEAL, alpha=.077)
+    for sign in (-1, 1):
+        a.axhline(sign * LANE_HALF_WIDTH, color=CRIMSON, lw=.95, ls="--")
+    for run, colour, label in ((baseline, TITANIUM, "Delayed driver"),
+                               (active, FLAME_ORANGE, "Zero-Ring")):
+        a.plot(run.t, run.y_pos, color=colour, lw=2,
+               label=f"{label}   |   peak {run.max_abs_y:.3f} m")
+        b.plot(run.t, run.r, color=colour, lw=1.7, label=label)
+    a.set_ylabel("Y  [m]")
+    a.legend(loc="best")
+    b.set_title("(b)  横摆响应与能量  /  Yaw and Lyapunov candidate", loc="left")
+    b.set_ylabel("Yaw rate  [rad/s]")
+    energy_ax = b.twinx()
+    energy_ax.grid(False)
+    energy_ax.set_ylabel("V(t)  [J]", color=AMBER)
+    energy_ax.tick_params(axis="y", colors=AMBER)
+    energy_ax.set_ylim(0, active.peak_energy * 1.6)
+    energy_ax.plot(active.t, active.energy, lw=1.25, color=AMBER, ls="--",
+                   label="V(t) · Zero-Ring")
+    b.legend(handles=[*b.lines[1:], *energy_ax.lines], loc="best", fontsize=8)
+    c.set_title("(c)  三轮驱动与再生  /  Delivered wheel torque", loc="left")
+    c.axhline(0, color=SILVER_MUTED, lw=.8)
+    for j, colour, ls in ((0, ICE_CYAN, "-"), (2, AMBER, "--"), (3, FLAME_ORANGE, "-")):
+        c.plot(active.t, active.t_motor[:, j], color=colour, ls=ls, lw=1.6, label=WHEEL_NAMES[j])
+    c.set_ylabel("Torque  [N·m]")
+    c.legend(loc="best", ncol=3)
+    pair = grid[1, 1].subgridspec(2, 1, hspace=.15)
+    km = nav.distance_m / 1000
+    link = km[nav.anchor_index]
+    for j, axis in enumerate(("Along", "Across")):
+        ax = fig.add_subplot(pair[j])
+        _style_axes(ax)
+        for error, sigma, colour, label in (
+            (nav.pure_error, nav.pure_sigma, TITANIUM, "Odometry"),
+            (nav.aided_error, nav.aided_sigma, FLAME_ORANGE, "Notes + fix"),
+        ):
+            ax.plot(km, error[:, j], color=colour, lw=1.25, label=label)
+            ax.fill_between(km, error[:, j] - sigma[:, j], error[:, j] + sigma[:, j],
+                            color=colour, alpha=.11, lw=0)
+        ax.axvline(link, color=ICE_CYAN, lw=1.3, ls="--", label=f"Fix @ {link:g} km")
+        ax.set_xlim(km[0], km[-1])
+        ax.set_ylabel(f"{axis}  [m]")
+        if j == 0:
+            ax.set_title("(d)  航位误差  /  Route-frame errors ± 1σ", loc="left")
+            ax.tick_params(labelbottom=False)
+            ax.legend(loc="best", ncol=3, fontsize=7)
+        else:
+            ax.set_xlabel("Stage distance  [km]")
+    alarm = (f"EARLY_DECEL_REQUEST at {stress.boundary_alarm_time:.3f} s"
+             if stress.boundary_alarm_triggered else "no alarm")
+    fig.text(.5, .052, f"Independent limit test   /   {stress.wind_ms:g} m/s   ·   {alarm}"
+             f"   ·   peak |Y| = {stress.max_abs_y:.2f} m   ·   lane departed = {stress.lane_departed}",
+             color=AMBER, ha="center", fontsize=9.3)
+    return _export(fig, output_path)
+
+
+def plot_operating_envelope(result, output_path: Path | str) -> Path:
+    """Draw unsmoothed cell classifications and explicitly projected v1 coordinates."""
+    from matplotlib.colors import ListedColormap
+    from matplotlib.patches import Patch
+    from .operating_envelope import reference_points
+
+    configure_dark_style()
+    n = len(result.winds_ms)
+    fig, axes = plt.subplots(1, n, figsize=(max(9, 5.1*n), 6.5), squeeze=False)
+    fig.subplots_adjust(left=.06, right=.973, bottom=.234, top=.745, wspace=.16)
+    fig.suptitle("ZERO-RING 1.0   |   * Operating Envelope   /   三轮降级适用边界",
+                 fontsize=15.5, y=.958, weight="bold")
+    fig.text(.5, .86, f"Professor Lin (林教授)    /    {result.regions.size:,} grid points"
+             f"    ·    {2*result.regions.size:,} paired-policy runs    ·    seed {result.seed}",
+             ha="center", color=TITANIUM)
+    palette = ["#17584F", "#AE7726", "#7B343B"]
+    labels = ["稳定收敛  /  Stable", "告警并降速收敛  /  Early decel", "越界  /  Outside envelope"]
+    for i, (wind, ax) in enumerate(zip(result.winds_ms, axes[0])):
+        ax.grid(False)
+        ax.pcolormesh(result.speeds_kph, result.mus, result.regions[i],
+                      cmap=ListedColormap(palette), vmin=-.5, vmax=2.5, shading="nearest")
+        ax.set_axisbelow(False)
+        ax.grid(True, lw=.5, color="white", alpha=.11)
+        ax.set_title(f"({chr(97+i)})   {wind:g} m/s   ·   Base wind", loc="left",
+                     color=TEXT_PRIMARY, pad=10, weight="bold")
+        ax.set_xlabel("Entry speed  [km/h]")
+        if i == 0:
+            ax.set_ylabel("Adhesion  μ")
+        for name, (speed, mu, magnitude) in reference_points().items():
+            if i != np.argmin(abs(result.winds_ms - magnitude)):
+                continue
+            if not (result.speeds_kph[0] <= speed <= result.speeds_kph[-1]
+                    and result.mus[0] <= mu <= result.mus[-1]):
+                continue
+            exact = np.isclose(magnitude, wind)
+            ax.scatter(speed, mu, marker="o", s=82, linewidths=1.8,
+                       edgecolors="white", facecolors=FLAME_ORANGE if exact else "none", zorder=4)
+            align = "right" if speed > result.speeds_kph.mean() else "left"
+            ax.annotate(f"{name.title()}   {speed:g} / {mu:.2f}\n{magnitude:g} m/s"
+                        + (" peak" if name == "finland" else " base"),
+                        xy=(speed, mu), xytext=(-10 if align == "right" else 10, 18),
+                        textcoords="offset points", ha=align, va="bottom", color=TEXT_PRIMARY,
+                        fontsize=8.4, bbox=dict(fc=BG_DARK, alpha=.88, ec="none", pad=4))
+    fig.legend(handles=[Patch(color=c, label=l) for c, l in zip(palette, labels)],
+               ncol=3, frameon=False, loc="lower center", bbox_to_anchor=(.5, .098),
+               columnspacing=3, fontsize=9.4)
+    fig.text(.5, .067, "空心点为速度与附着投影   /   Open markers project the v1 references onto the nearest wind slice."
+             "   Grid colours use the Jeddah fault model.", color=SILVER_MUTED, ha="center", fontsize=9)
+    return _export(fig, output_path)

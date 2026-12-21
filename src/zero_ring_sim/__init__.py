@@ -11,15 +11,43 @@ vehicle_dynamics :
 cup37_control :
     Volume IV Cup #37 thin-wall paper cup 5-finger sEMG bionic hand admittance /
     impedance force-control closed-loop simulator with water slosh & buckling limits.
+jeddah_storm :
+    Seeded crosswind, torque degradation and dead reckoning.
+operating_envelope :
+    Paired numerical experiments on a speed / grip / wind grid.
 plotting :
     Publication-grade dark-theme (#0D1117 / titanium silver / #FF5A1F) figures.
 """
 
+from ._backend import HAS_RUST_CORE
+from .controller_template import (
+    allocate_wheel_torques,
+    load_controller_from_file,
+    simulate_with_custom_controller,
+)
 from .cup37_control import (
     Cup37Parameters,
     Cup37Result,
+    Cup37SignalProbe,
+    run_cup37_signal_probe,
     run_cup37_benchmark,
     simulate_cup37,
+)
+from .jeddah_storm import (
+    NavigationResult,
+    navigation_sensitivity,
+    StormResult,
+    simulate_jeddah,
+    simulate_navigation,
+    simulate_storm_batch,
+)
+from .operating_envelope import EnvelopeResult, Region, scan_operating_envelope
+from .telemetry import (
+    ZPTEL_SCHEMA,
+    build_storm_telemetry,
+    build_vehicle_telemetry,
+    save_telemetry,
+    validate_telemetry_payload,
 )
 from .vehicle_dynamics import (
     BoundaryState,
@@ -36,15 +64,35 @@ __all__ = [
     "BoundaryState",
     "Cup37Parameters",
     "Cup37Result",
+    "Cup37SignalProbe",
+    "EnvelopeResult",
+    "HAS_RUST_CORE",
+    "NavigationResult",
+    "Region",
     "ScenarioConfig",
     "SimulationResult",
+    "StormResult",
     "VehicleParams",
+    "ZPTEL_SCHEMA",
     "ZeroRingControllerParams",
+    "allocate_wheel_torques",
+    "build_storm_telemetry",
+    "build_vehicle_telemetry",
+    "load_controller_from_file",
     "make_finland_140kph_scenario",
     "make_jiading_160kph_scenario",
+    "navigation_sensitivity",
     "run_cup37_benchmark",
+    "run_cup37_signal_probe",
+    "save_telemetry",
+    "scan_operating_envelope",
     "simulate_cup37",
+    "simulate_jeddah",
+    "simulate_navigation",
+    "simulate_storm_batch",
     "simulate_vehicle",
+    "simulate_with_custom_controller",
+    "validate_telemetry_payload",
 ]
 
-__version__ = "1.0.0"
+__version__ = "4.0.0"

@@ -9,3 +9,10 @@ build/
 venv/
 .DS_Store
 Thumbs.db
+
+.work/
+.ipynb_checkpoints/
+.ruff_cache/
+crates/zero-ring-core/target/
+*.pyd
+*.so

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zero-ring-sim"
-version = "1.0.0"
+version = "4.0.0"
 description = "Official open-source dynamics & control simulation suite for ZERO-POINT (《零点》) — Jingxing Zero-Point Racing (#77)"
 readme = "README.md"
 license = {text = "MIT"}
@@ -36,12 +36,23 @@ dependencies = [
     "matplotlib>=3.8",
 ]
 
+[project.scripts]
+zero-ring-sim = "zero_ring_sim.cli:main"
+
 [project.optional-dependencies]
+notebooks = [
+    "jupyterlab>=4",
+    "ipykernel>=6",
+    "nbclient>=0.10",
+    "nbformat>=5.10",
+    "nbconvert>=7.16",
+]
 dev = [
     "pytest>=8.0",
 ]
 
 [project.urls]
+Repository = "https://github.com/zp77book/zero-ring-sim"
 Homepage = "https://zp77book.github.io/"
 
 [tool.setuptools.packages.find]
