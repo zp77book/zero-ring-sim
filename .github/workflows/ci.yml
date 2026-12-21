@@ -77,8 +77,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Build PyO3 extension and verify Rust-Python parity
-        run: |
-          python -m pip install -U pip maturin pytest numpy scipy matplotlib
-          maturin develop --release --manifest-path crates/zero-ring-core/Cargo.toml --features python
-          pytest -v tests/test_rust_python_parity.py
+      - name: Install build and test dependencies
+        run: python -m pip install -U pip maturin pytest numpy scipy matplotlib
+      - name: Build PyO3 wheel (Rust core)
+        working-directory: crates/zero-ring-core
+        run: maturin build --release --features python --interpreter python -o target/wheels
+      - name: Install built wheel
+        run: python -m pip install --no-deps --force-reinstall --no-index --find-links=crates/zero-ring-core/target/wheels zero-ring-sim
+      - name: Verify native Rust core is active
+        run: python -c "import zero_ring_sim as z; print('Loaded:', z.__file__); assert z.HAS_RUST_CORE, 'HAS_RUST_CORE is False!'"
+      - name: Verify Rust-Python parity
+        run: python -m pytest -v -o "pythonpath=" tests/test_rust_python_parity.py
