@@ -9,6 +9,14 @@ authors:
     orcid: "https://orcid.org/0009-0008-8039-6418"
 version: "4.0.0"
 date-released: "2026-12-21"
+doi: "10.5281/zenodo.25485492"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25485492"
+    description: "Version 4.0.0 specific DOI"
+  - type: doi
+    value: "10.5281/zenodo.25485491"
+    description: "Concept DOI representing all versions (always resolves to latest)"
 license: "MIT"
 repository-code: "https://github.com/zp77book/zero-ring-sim"
 url: "https://zp77book.github.io/"

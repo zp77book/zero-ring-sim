@@ -3,6 +3,7 @@
 [![Simulation CI](https://github.com/zp77book/zero-ring-sim/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/zp77book/zero-ring-sim/actions/workflows/ci.yml)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-58A6FF?logo=python&logoColor=white)](pyproject.toml)
 [![MIT license](https://img.shields.io/badge/License-MIT-D29922)](LICENSE)
+[![DOI](https://zenodo.org/badge/github/1504443027.svg)](https://doi.org/10.5281/zenodo.25485491)
 [![Digital museum](https://img.shields.io/badge/ZERO--POINT-Digital_Museum-FF5A1F?labelColor=0D1117)](https://zp77book.github.io/)
 
 **Jingxing Zero-Point Racing (#77) · 景行零点车队**
