@@ -46,7 +46,7 @@ Built with lightweight, reproducible pure Python (`NumPy`, `SciPy`, `Matplotlib`
 - 在临界压溃力（`2.78 N`）与动态防滑下限（`~2.09 N`）构成的 `~0.71 N` 极窄窗口内，1000 Hz 导纳-阻抗闭环控制器有效抑制 sEMG 噪声与前臂/肩部微扰动：
   - 稳态接触力峰峰值波动 **`0.0783 N`（`< 0.1 N`）**，最大跟踪误差 `0.0339 N`，RMS `0.0110 N`；
   - 杯壁弹性微凹稳定停住于 **`1.76 mm`**（`< 2.55 mm` 屈曲折痕阈值）；
-  - 液面最大抬升 `3.55 mm < 9.0 mm` 自由干舷，实现**“杯壁微凹停住、零洒水”**；开环 sEMG 基线则压溃纸杯并洒水。
+  - 液面最大抬升 `3.55 mm < 9.0 mm` 自由干舷，实现 **“杯壁微凹停住、零洒水”**；开环 sEMG 基线则压溃纸杯并洒水。
 
 ![Cup #37 Force Control](figures/fig03_cup37_force_control.png)
 
