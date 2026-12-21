@@ -77,14 +77,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Create virtualenv
+        run: python -m venv .venv
+      - name: Activate virtualenv (Linux)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          echo "VIRTUAL_ENV=$PWD/.venv" >> "$GITHUB_ENV"
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Activate virtualenv (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          "VIRTUAL_ENV=$PWD\.venv" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "$PWD\.venv\Scripts" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Install build and test dependencies
         run: python -m pip install -U pip maturin pytest numpy scipy matplotlib
-      - name: Build PyO3 wheel (Rust core)
-        working-directory: crates/zero-ring-core
-        run: maturin build --release --features python --interpreter python -o target/wheels
-      - name: Install built wheel
-        run: python -m pip install --no-deps --force-reinstall --no-index --find-links=crates/zero-ring-core/target/wheels zero-ring-sim
+      - name: Build and install PyO3 extension (Rust core)
+        run: maturin develop --release --manifest-path crates/zero-ring-core/Cargo.toml --features python
       - name: Verify native Rust core is active
         run: python -c "import zero_ring_sim as z; print('Loaded:', z.__file__); assert z.HAS_RUST_CORE, 'HAS_RUST_CORE is False!'"
       - name: Verify Rust-Python parity
-        run: python -m pytest -v -o "pythonpath=" tests/test_rust_python_parity.py
+        run: python -m pytest -v tests/test_rust_python_parity.py
