@@ -5,6 +5,9 @@
 
 pub const GRAVITY: f64 = 9.81;
 pub const AIR_DENSITY: f64 = 1.225;
+pub const MAX_SIM_STEPS: usize = 5_000_000;
+pub const MAX_SUBSTEPS: usize = 1_000;
+pub const MAX_DELAY_STEPS: usize = 1_000_000;
 
 pub const STATE_NOMINAL: &str = "NOMINAL";
 pub const STATE_FAULT_ISOLATED_3WD: &str = "FAULT_ISOLATED_3WD";
@@ -91,6 +94,74 @@ impl VehicleParams {
             ],
         )
     }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let all_finite = [
+            self.mass,
+            self.iz,
+            self.lf,
+            self.lr,
+            self.tf,
+            self.tr,
+            self.h_cg,
+            self.rw,
+            self.jw,
+            self.roll_stiff_front,
+            self.cd_a,
+            self.cl_a,
+            self.downforce_front_frac,
+            self.af_side_ref,
+            self.cy_max,
+            self.x_cp,
+            self.pacejka_b,
+            self.pacejka_c,
+            self.pacejka_e,
+            self.kappa_peak,
+            self.alpha_peak,
+            self.c_roll,
+            self.t_motor_max,
+            self.tau_motor,
+            self.tau_load_transfer,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        if !all_finite {
+            return Err("VehicleParams contains non-finite value");
+        }
+        if self.mass <= 0.0
+            || self.iz <= 0.0
+            || self.lf <= 0.0
+            || self.lr <= 0.0
+            || self.tf <= 0.0
+            || self.tr <= 0.0
+            || self.rw <= 0.0
+            || self.jw <= 0.0
+        {
+            return Err("VehicleParams inertia and geometry dimensions must be positive");
+        }
+        if self.h_cg < 0.0
+            || !(0.0..=1.0).contains(&self.roll_stiff_front)
+            || self.cd_a < 0.0
+            || !(0.0..=1.0).contains(&self.downforce_front_frac)
+            || self.af_side_ref < 0.0
+            || self.cy_max < 0.0
+            || self.c_roll < 0.0
+            || self.t_motor_max < 0.0
+            || self.tau_motor < 0.0
+            || self.tau_load_transfer < 0.0
+        {
+            return Err("VehicleParams physical magnitudes and fractions out of bounds");
+        }
+        if self.pacejka_b <= 0.0
+            || self.pacejka_c <= 0.0
+            || self.kappa_peak <= 0.0
+            || self.alpha_peak <= 0.0
+            || self.alpha_peak >= core::f64::consts::FRAC_PI_2
+        {
+            return Err("VehicleParams Pacejka tire parameters out of bounds");
+        }
+        Ok(())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -115,6 +186,37 @@ impl Default for DriverParams {
             max_steer_rate: 0.45,
             tau_steer: 0.045,
         }
+    }
+}
+
+impl DriverParams {
+    pub fn validate(&self, dt: f64) -> Result<(), &'static str> {
+        let all_finite = [
+            self.reaction_delay,
+            self.kp_y,
+            self.kp_psi,
+            self.kd_r,
+            self.max_steer,
+            self.max_steer_rate,
+            self.tau_steer,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        if !all_finite {
+            return Err("DriverParams contains non-finite value");
+        }
+        if self.reaction_delay < 0.0
+            || self.max_steer < 0.0
+            || self.max_steer_rate < 0.0
+            || self.tau_steer < 0.0
+        {
+            return Err("DriverParams delay, steering limits, and time constant must be non-negative");
+        }
+        let delay_steps = (self.reaction_delay / dt).round();
+        if !delay_steps.is_finite() || delay_steps > (MAX_DELAY_STEPS as f64) {
+            return Err("DriverParams reaction_delay exceeds maximum step buffer");
+        }
+        Ok(())
     }
 }
 
@@ -171,6 +273,52 @@ impl Default for ZeroRingControllerParams {
     }
 }
 
+impl ZeroRingControllerParams {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let all_finite = [
+            self.control_dt,
+            self.fault_detect_delay,
+            self.k_r,
+            self.k_psi,
+            self.k_beta,
+            self.k_y,
+            self.k_ydot,
+            self.mz_cmd_max,
+            self.tau_dob,
+            self.alloc_margin,
+            self.w_mz,
+            self.w_fx,
+            self.w_balance,
+            self.slip_guard_start,
+            self.slip_guard_gain,
+            self.sat_rho_thresh,
+            self.sat_margin_thresh,
+            self.sat_deficit_thresh,
+            self.sat_hold_time,
+            self.early_decel_mu_frac,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        if !all_finite {
+            return Err("ZeroRingControllerParams contains non-finite value");
+        }
+        if self.control_dt <= 0.0
+            || self.fault_detect_delay < 0.0
+            || self.mz_cmd_max < 0.0
+            || self.tau_dob < 0.0
+            || self.alloc_margin <= 0.0
+            || self.w_mz < 0.0
+            || self.w_fx < 0.0
+            || self.w_balance < 0.0
+            || self.sat_hold_time < 0.0
+            || self.early_decel_mu_frac < 0.0
+        {
+            return Err("ZeroRingControllerParams bounds violated");
+        }
+        Ok(())
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct ScenarioConfig {
     pub name: String,
@@ -194,6 +342,67 @@ pub struct ScenarioConfig {
     pub vehicle: VehicleParams,
     pub driver: DriverParams,
     pub controller: ZeroRingControllerParams,
+}
+
+impl ScenarioConfig {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let all_finite = [
+            self.v0_kph,
+            self.mu,
+            self.duration,
+            self.dt,
+            self.fault_time,
+            self.fault_burst_tau,
+            self.fault_drag_mu_ratio,
+            self.fault_lat_mu_ratio,
+            self.fault_steer_kick_rad,
+            self.fault_steer_kick_decay,
+            self.lane_half_width,
+            self.crosswind_base_mps,
+            self.crosswind_gust_mps,
+            self.crosswind_gust_start,
+            self.crosswind_gust_ramp,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        if !all_finite {
+            return Err("ScenarioConfig contains non-finite value");
+        }
+        if self.v0_kph <= 0.0 {
+            return Err("v0_kph must be finite and positive");
+        }
+        if self.mu <= 0.0 {
+            return Err("mu must be finite and positive");
+        }
+        if self.duration <= 0.0 || self.dt <= 0.0 {
+            return Err("duration and dt must be finite and positive");
+        }
+        let steps_f = (self.duration / self.dt).round();
+        if !steps_f.is_finite() || steps_f < 1.0 || steps_f > (MAX_SIM_STEPS as f64) {
+            return Err("duration / dt step count out of valid range [1, 5_000_000]");
+        }
+        if self.n_substeps == 0 || self.n_substeps > MAX_SUBSTEPS {
+            return Err("n_substeps must be in [1, 1000]");
+        }
+        if self.fault_wheel >= 4 {
+            return Err("fault_wheel index must be in 0..=3");
+        }
+        if self.lane_half_width <= 0.0 {
+            return Err("lane_half_width must be positive");
+        }
+        if self.fault_burst_tau < 0.0
+            || self.fault_drag_mu_ratio < 0.0
+            || self.fault_lat_mu_ratio < 0.0
+            || self.fault_steer_kick_decay < 0.0
+            || self.crosswind_gust_ramp < 0.0
+        {
+            return Err("ScenarioConfig time constants and friction ratios must be non-negative");
+        }
+        self.vehicle.validate()?;
+        self.driver.validate(self.dt)?;
+        self.controller.validate()?;
+        Ok(())
+    }
 }
 
 pub fn make_jiading_160kph_scenario(zero_ring_enabled: bool) -> ScenarioConfig {
@@ -507,6 +716,9 @@ pub fn allocate_three_wheel_torques(
 }
 
 pub fn simulate_vehicle(cfg: &ScenarioConfig) -> SimulationResult {
+    if let Err(msg) = cfg.validate() {
+        panic!("Invalid ScenarioConfig: {msg}");
+    }
     let vp = &cfg.vehicle;
     let dp = &cfg.driver;
     let cp = &cfg.controller;
@@ -657,11 +869,16 @@ pub fn simulate_vehicle(cfg: &ScenarioConfig) -> SimulationResult {
         )
     };
 
+    let t_step = if n_steps > 1 {
+        cfg.duration / ((n_steps - 1) as f64)
+    } else {
+        0.0
+    };
     for i in 0..n_steps {
-        let t_now = if n_steps > 1 {
-            cfg.duration * (i as f64) / ((n_steps - 1) as f64)
+        let t_now = if i + 1 == n_steps && n_steps > 1 {
+            cfg.duration
         } else {
-            0.0
+            (i as f64) * t_step
         };
         let vx = state[0];
         let vy = state[1];

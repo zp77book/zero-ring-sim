@@ -30,6 +30,71 @@ pub const SPEED_EPS_KPH: f64 = 1e-6;
 pub const REGION_STABLE: u8 = 0;
 pub const REGION_EARLY_DECEL_REQUEST: u8 = 1;
 pub const REGION_OUTSIDE: u8 = 2;
+pub const MAX_BATCH_CASES: usize = 2_000_000;
+
+pub fn validate_storm_inputs(v0_kph: f64, mu: f64, wind_ms: f64) -> Result<(), &'static str> {
+    if !v0_kph.is_finite() || !mu.is_finite() || !wind_ms.is_finite() {
+        return Err("Expected finite speed, grip, and wind inputs");
+    }
+    if v0_kph <= 0.0 || mu <= 0.0 || wind_ms < 0.0 {
+        return Err("Expected positive speed and grip, nonnegative wind and finite inputs");
+    }
+    Ok(())
+}
+
+pub fn validate_storm_batch_inputs(
+    speeds: &[f64],
+    mus: &[f64],
+    winds: &[f64],
+    decels: &[bool],
+) -> Result<(), &'static str> {
+    let n = speeds.len();
+    if n == 0 || n > MAX_BATCH_CASES {
+        return Err("Storm batch must be non-empty and within MAX_BATCH_CASES");
+    }
+    if mus.len() != n || winds.len() != n || decels.len() != n {
+        return Err("speeds, mus, winds, and decels must have identical lengths");
+    }
+    for i in 0..n {
+        validate_storm_inputs(speeds[i], mus[i], winds[i])?;
+    }
+    Ok(())
+}
+
+pub fn validate_envelope_axis(
+    values: &[f64],
+    allow_zero: bool,
+) -> Result<(), &'static str> {
+    if values.is_empty() || values.iter().any(|v| !v.is_finite()) {
+        return Err("Envelope axis must be a finite, strictly increasing, non-empty vector");
+    }
+    if values.windows(2).any(|w| w[1] <= w[0]) {
+        return Err("Envelope axis must be strictly increasing");
+    }
+    if values[0] < 0.0 || (!allow_zero && values[0] == 0.0) {
+        return Err("Envelope axis minimum out of bounds");
+    }
+    Ok(())
+}
+
+pub fn validate_envelope_axes(
+    speeds_kph: &[f64],
+    mus: &[f64],
+    winds_ms: &[f64],
+) -> Result<(), &'static str> {
+    validate_envelope_axis(speeds_kph, false)?;
+    validate_envelope_axis(mus, false)?;
+    validate_envelope_axis(winds_ms, true)?;
+    let total = winds_ms
+        .len()
+        .checked_mul(mus.len())
+        .and_then(|v| v.checked_mul(speeds_kph.len()))
+        .ok_or("Envelope grid cell count overflow")?;
+    if total == 0 || total > MAX_BATCH_CASES {
+        return Err("Envelope grid cell count exceeds MAX_BATCH_CASES");
+    }
+    Ok(())
+}
 
 #[derive(Clone, Debug)]
 pub struct StormSummaryScalar {
@@ -141,7 +206,13 @@ fn precompute_env(seed: u64, gust_override: Option<&[f64]>) -> PrecomputedEnv {
     }
     let gust_owned;
     let gust: &[f64] = match gust_override {
-        Some(g) => g,
+        Some(g) => {
+            assert!(
+                g.len() >= n_steps && g[..n_steps].iter().all(|v| v.is_finite()),
+                "gust_override must provide at least n_steps finite samples"
+            );
+            g
+        }
         None => {
             gust_owned = generate_gust(n_steps, DT, seed);
             &gust_owned
@@ -222,7 +293,7 @@ fn integrate_single(
     let mut y = 0.0;
     let mut r = 0.0;
 
-    let delay = (driver.reaction_delay / DT).round() as usize;
+    let delay = ((driver.reaction_delay / DT).round() as usize).max(1);
     let mut delayed = vec![0.0; delay];
     let mut torque = [0.0; 4];
     let current_gain = -((-DT / CURRENT_TAU).exp_m1());
@@ -515,6 +586,9 @@ pub fn simulate_jeddah(
     enable_decel: bool,
     gust_override: Option<&[f64]>,
 ) -> StormTrace {
+    if let Err(msg) = validate_storm_inputs(v0_kph, mu, wind_ms) {
+        panic!("Invalid storm inputs: {msg}");
+    }
     let env = precompute_env(seed, gust_override);
     let (_, trace) = integrate_single(
         v0_kph,
@@ -538,6 +612,9 @@ pub fn simulate_storm_batch(
     zero_ring_enabled: bool,
     gust_override: Option<&[f64]>,
 ) -> Vec<StormSummaryScalar> {
+    if let Err(msg) = validate_storm_batch_inputs(speeds, mus, winds, decels) {
+        panic!("Invalid storm batch inputs: {msg}");
+    }
     let env = precompute_env(seed, gust_override);
     let n = speeds.len();
     let mut out = Vec::with_capacity(n);
@@ -573,6 +650,9 @@ pub fn scan_operating_envelope(
     seed: u64,
     gust_override: Option<&[f64]>,
 ) -> EnvelopeGrid {
+    if let Err(msg) = validate_envelope_axes(speeds_kph, mus, winds_ms) {
+        panic!("Invalid operating envelope axes: {msg}");
+    }
     let env = precompute_env(seed, gust_override);
     let total = winds_ms.len() * mus.len() * speeds_kph.len();
     let mut regions = Vec::with_capacity(total);

@@ -22,3 +22,4 @@ features = ["python"]
 manifest-path = "Cargo.toml"
 python-source = "../../src"
 module-name = "zero_ring_sim._rust_core"
+locked = true

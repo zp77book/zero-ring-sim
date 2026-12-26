@@ -14,16 +14,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
       - name: Run zero-ring-core unit & parity tests
         working-directory: crates/zero-ring-core
-        run: cargo test --release
+        run: cargo test --release --locked
       - name: Verify WASM target builds cleanly
         working-directory: crates/zero-ring-core
-        run: cargo build --release --target wasm32-unknown-unknown --features wasm
+        run: cargo build --release --locked --target wasm32-unknown-unknown --features wasm
 
   test:
     runs-on: ubuntu-latest
@@ -35,8 +37,10 @@ jobs:
     env:
       MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -57,7 +61,7 @@ jobs:
           import json, os
           from pathlib import Path
           out = Path(os.environ["RUNNER_TEMP"]) / "repro"
-          data = json.loads((out / "simulation_metrics.json").read_text())
+          data = json.loads((out / "simulation_metrics.json").read_text(encoding="utf-8"))
           assert len(list(out.glob("fig*.png"))) == 5
           assert data["operating_envelope"]["total_cells"] == 3 * 56 * 21
           assert data["jeddah_baseline"]["lane_departed"]
@@ -70,16 +74,22 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    env:
+      MPLBACKEND: Agg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Create virtualenv
         run: python -m venv .venv
-      - name: Activate virtualenv (Linux)
+      - name: Activate virtualenv (Unix)
         if: runner.os != 'Windows'
         shell: bash
         run: |
@@ -92,10 +102,11 @@ jobs:
           "VIRTUAL_ENV=$PWD\.venv" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
           "$PWD\.venv\Scripts" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
       - name: Install build and test dependencies
-        run: python -m pip install -U pip maturin pytest numpy scipy matplotlib
+        run: python -m pip install -U pip "maturin>=1.16,<2.0" pytest numpy scipy matplotlib
       - name: Build and install PyO3 extension (Rust core)
-        run: maturin develop --release --manifest-path crates/zero-ring-core/Cargo.toml --features python
+        run: maturin develop --release --locked --manifest-path crates/zero-ring-core/Cargo.toml --features python
       - name: Verify native Rust core is active
         run: python -c "import zero_ring_sim as z; print('Loaded:', z.__file__); assert z.HAS_RUST_CORE, 'HAS_RUST_CORE is False!'"
-      - name: Verify Rust-Python parity
-        run: python -m pytest -v tests/test_rust_python_parity.py
+      - name: Verify Rust-Python parity and FFI hardening
+        run: |
+          python -c "import glob, subprocess, sys; files = ['tests/test_rust_python_parity.py', *sorted(glob.glob('tests/test_hardening*.py'))]; raise SystemExit(subprocess.call([sys.executable, '-m', 'pytest', '-v', *files]))"

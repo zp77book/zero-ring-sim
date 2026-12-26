@@ -8,6 +8,9 @@ use crate::rng::NumpyPcg64;
 use crate::vehicle::GRAVITY;
 
 pub const FINGER_LOAD_SHARES: [f64; 5] = [1.00, 0.35, 0.30, 0.20, 0.15];
+pub const MAX_CUP37_STEPS: usize = 5_000_000;
+pub const MIN_CUP37_FS: f64 = 800.0;
+pub const MAX_CUP37_FS: f64 = 100_000.0;
 
 // Exact 1000 Hz SciPy filter coefficients (iirnotch & butter)
 const NOTCH_50_B: [f64; 3] = [
@@ -193,6 +196,129 @@ impl Cup37Parameters {
     pub fn k3_shell(&self) -> f64 {
         self.k1_shell() / (3.0 * self.delta_crit * self.delta_crit)
     }
+
+    pub fn validate(&self) -> Result<(), &'static str> {
+        let all_finite = [
+            self.duration,
+            self.fs,
+            self.cup_mass,
+            self.water_mass,
+            self.cup_height,
+            self.fill_ratio,
+            self.cup_radius,
+            self.mu_finger,
+            self.f_buckle,
+            self.delta_crit,
+            self.c_cup,
+            self.post_buckle_stiff_ratio,
+            self.t_contact_start,
+            self.t_ramp_end,
+            self.t_lift_start,
+            self.t_lift_end,
+            self.lift_height,
+            self.f_target,
+            self.tremor_amp_m,
+            self.tremor_f1_hz,
+            self.tremor_f2_hz,
+            self.jolt1_time,
+            self.jolt1_amp_m,
+            self.jolt2_time,
+            self.jolt2_amp_m,
+            self.wrist_sway_acc_amp,
+            self.sensor_noise_std,
+            self.tau_sensor,
+            self.tau_actuator,
+            self.max_finger_vel,
+            self.m_d,
+            self.b_d,
+            self.k_d,
+            self.kp_force,
+            self.ki_force,
+            self.kd_force,
+            self.slosh_zeta,
+            self.squeeze_level_gain,
+            self.wall_slosh_coupling,
+        ]
+        .iter()
+        .all(|v| v.is_finite());
+        if !all_finite {
+            return Err("Cup37Parameters contains non-finite value");
+        }
+        if self.fs <= MIN_CUP37_FS || self.fs > MAX_CUP37_FS {
+            return Err("fs must be in (800.0, 100_000.0] Hz to satisfy 20-400 Hz sEMG Nyquist band");
+        }
+        if self.duration <= 0.0 {
+            return Err("duration must be positive");
+        }
+        let steps_f = (self.duration * self.fs).round();
+        if !steps_f.is_finite() || steps_f < 2.0 || steps_f > (MAX_CUP37_STEPS as f64) {
+            return Err("duration * fs sample count out of valid range [2, 5_000_000]");
+        }
+        if self.cup_mass < 0.0
+            || self.water_mass < 0.0
+            || self.total_mass() <= 0.0
+            || self.cup_height <= 0.0
+            || !(0.0..=1.0).contains(&self.fill_ratio)
+            || self.cup_radius <= 0.0
+            || self.mu_finger <= 0.0
+            || self.f_buckle <= 0.0
+            || self.delta_crit <= 0.0
+            || self.c_cup < 0.0
+            || self.post_buckle_stiff_ratio < 0.0
+        {
+            return Err("Cup37Parameters cup geometry, mass, or buckling bounds violated");
+        }
+        if self.t_contact_start < 0.0
+            || self.t_ramp_end <= self.t_contact_start
+            || self.t_lift_start < 0.0
+            || self.t_lift_start >= self.duration
+            || self.t_lift_end <= self.t_lift_start
+        {
+            return Err("Cup37Parameters timeline ordering violated");
+        }
+        if self.f_target <= 0.0
+            || self.tremor_f1_hz < 0.0
+            || self.tremor_f2_hz < 0.0
+            || self.sensor_noise_std < 0.0
+            || self.tau_sensor < 0.0
+            || self.tau_actuator < 0.0
+            || self.max_finger_vel < 0.0
+            || self.m_d <= 0.0
+            || self.b_d < 0.0
+            || self.k_d < 0.0
+            || self.slosh_zeta < 0.0
+            || self.squeeze_level_gain < 0.0
+        {
+            return Err("Cup37Parameters controller, sensor, or slosh parameters out of bounds");
+        }
+        Ok(())
+    }
+
+    pub fn sample_count(&self) -> Result<usize, &'static str> {
+        self.validate()?;
+        Ok((self.duration * self.fs).round() as usize + 1)
+    }
+}
+
+pub fn validate_cup37_override(
+    p: &Cup37Parameters,
+    semg_uv: Option<&[f64]>,
+) -> Result<usize, &'static str> {
+    let n = p.sample_count()?;
+    if let Some(ov) = semg_uv {
+        if ov.len() != n || ov.iter().any(|v| !v.is_finite()) {
+            return Err("Expected one finite sEMG sample in microvolts per time step");
+        }
+    }
+    Ok(n)
+}
+
+pub fn validate_cup37_probe(p: &Cup37Parameters, pulse_uv: f64) -> Result<(), &'static str> {
+    p.validate()?;
+    if !pulse_uv.is_finite() || pulse_uv <= 0.0 || !(p.jolt1_time > 0.0 && p.jolt1_time < p.duration) {
+        return Err("Use a finite positive pulse and an in-window shoulder jolt");
+    }
+    Ok(())
 }
 
 #[derive(Clone, Debug)]
@@ -269,16 +395,136 @@ pub fn lfilter(b: &[f64], a: &[f64], x: &[f64]) -> Vec<f64> {
     y
 }
 
-fn fast_filter(samples: &[f64]) -> Vec<f64> {
-    let n1 = lfilter(&NOTCH_50_B, &NOTCH_50_A, samples);
-    lfilter(&BAND_20_400_B, &BAND_20_400_A, &n1)
+#[inline]
+fn c_mul(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    (a.0 * b.0 - a.1 * b.1, a.0 * b.1 + a.1 * b.0)
 }
 
-fn envelope(samples: &[f64]) -> Vec<f64> {
-    let ff = fast_filter(samples);
+#[inline]
+fn c_div(a: (f64, f64), b: (f64, f64)) -> (f64, f64) {
+    let den = b.0 * b.0 + b.1 * b.1;
+    ((a.0 * b.0 + a.1 * b.1) / den, (a.1 * b.0 - a.0 * b.1) / den)
+}
+
+#[inline]
+fn c_sqrt(z: (f64, f64)) -> (f64, f64) {
+    let r = z.0.hypot(z.1);
+    if r == 0.0 {
+        return (0.0, 0.0);
+    }
+    let re = (0.5 * (r + z.0)).max(0.0).sqrt();
+    let im_mag = (0.5 * (r - z.0)).max(0.0).sqrt();
+    (re, if z.1 >= 0.0 { im_mag } else { -im_mag })
+}
+
+fn notch_50_coeffs(fs: f64) -> ([f64; 3], [f64; 3]) {
+    if (fs - 1000.0).abs() == 0.0 {
+        return (NOTCH_50_B, NOTCH_50_A);
+    }
+    let w0 = 2.0 * core::f64::consts::PI * (50.0 / fs);
+    let bw = w0 / 30.0;
+    let beta = (0.5 * bw).tan();
+    let g = 1.0 / (1.0 + beta);
+    let c = w0.cos();
+    ([g, -2.0 * g * c, g], [1.0, -2.0 * g * c, 2.0 * g - 1.0])
+}
+
+fn butter2_lp_coeffs(fc: f64, fs: f64) -> ([f64; 3], [f64; 3]) {
+    if (fs - 1000.0).abs() == 0.0 {
+        if (fc - 4.0).abs() == 0.0 {
+            return (LP_4_B, LP_4_A);
+        }
+        if (fc - 1.2).abs() == 0.0 {
+            return (REF_LP_1_2_B, REF_LP_1_2_A);
+        }
+    }
+    let k = (core::f64::consts::PI * fc / fs).tan();
+    let kk = k * k;
+    let rt2 = core::f64::consts::SQRT_2;
+    let norm = 1.0 + rt2 * k + kk;
+    (
+        [kk / norm, 2.0 * kk / norm, kk / norm],
+        [
+            1.0,
+            2.0 * (kk - 1.0) / norm,
+            (1.0 - rt2 * k + kk) / norm,
+        ],
+    )
+}
+
+fn butter4_bp_coeffs(f_lo: f64, f_hi: f64, fs: f64) -> ([f64; 9], [f64; 9]) {
+    if (fs - 1000.0).abs() == 0.0 {
+        if (f_lo - 20.0).abs() == 0.0 && (f_hi - 400.0).abs() == 0.0 {
+            return (BAND_20_400_B, BAND_20_400_A);
+        }
+        if (f_lo - 25.0).abs() == 0.0 && (f_hi - 320.0).abs() == 0.0 {
+            return (CARR_25_320_B, CARR_25_320_A);
+        }
+    }
+    let u_lo = 4.0 * (core::f64::consts::PI * f_lo / fs).tan();
+    let u_hi = 4.0 * (core::f64::consts::PI * f_hi / fs).tan();
+    let bw = u_hi - u_lo;
+    let w0_sq = u_lo * u_hi;
+
+    let mut poles_bp = [(0.0, 0.0); 8];
+    for k in 0..4 {
+        let ang = core::f64::consts::PI * ((2 * k + 5) as f64) / 8.0;
+        let half = (0.5 * bw * ang.cos(), 0.5 * bw * ang.sin());
+        let h_sq = c_mul(half, half);
+        let root = c_sqrt((h_sq.0 - w0_sq, h_sq.1));
+        poles_bp[2 * k] = (half.0 + root.0, half.1 + root.1);
+        poles_bp[2 * k + 1] = (half.0 - root.0, half.1 - root.1);
+    }
+
+    let mut denom_prod = (1.0, 0.0);
+    let mut z_poles = [(0.0, 0.0); 8];
+    for (idx, &p) in poles_bp.iter().enumerate() {
+        let four_minus_p = (4.0 - p.0, -p.1);
+        let four_plus_p = (4.0 + p.0, p.1);
+        denom_prod = c_mul(denom_prod, four_minus_p);
+        z_poles[idx] = c_div(four_plus_p, four_minus_p);
+    }
+    let gain = c_div(((4.0 * bw).powi(4), 0.0), denom_prod).0;
+    let b = [
+        gain,
+        0.0,
+        -4.0 * gain,
+        0.0,
+        6.0 * gain,
+        0.0,
+        -4.0 * gain,
+        0.0,
+        gain,
+    ];
+
+    let mut poly = [(0.0, 0.0); 9];
+    poly[0] = (1.0, 0.0);
+    for (deg, &zp) in z_poles.iter().enumerate() {
+        for j in (1..=(deg + 1)).rev() {
+            let prod = c_mul(poly[j - 1], zp);
+            poly[j] = (poly[j].0 - prod.0, poly[j].1 - prod.1);
+        }
+    }
+    let mut a = [0.0; 9];
+    for i in 0..9 {
+        a[i] = poly[i].0;
+    }
+    (b, a)
+}
+
+fn fast_filter(samples: &[f64], fs: f64) -> Vec<f64> {
+    let (nb, na) = notch_50_coeffs(fs);
+    let (bb, ba) = butter4_bp_coeffs(20.0, 400.0, fs);
+    let n1 = lfilter(&nb, &na, samples);
+    lfilter(&bb, &ba, &n1)
+}
+
+fn envelope(samples: &[f64], fs: f64) -> Vec<f64> {
+    let ff = fast_filter(samples, fs);
     let scale = (2.0 / core::f64::consts::PI).sqrt();
     let rect: Vec<f64> = ff.into_iter().map(|v| v.abs() / scale).collect();
-    lfilter(&LP_4_B, &LP_4_A, &rect)
+    let (lpb, lpa) = butter2_lp_coeffs(4.0, fs);
+    lfilter(&lpb, &lpa, &rect)
         .into_iter()
         .map(|v| v.max(0.0))
         .collect()
@@ -310,7 +556,8 @@ fn generate_and_filter_semg(
     for _ in 0..n {
         white.push(rng.standard_normal());
     }
-    let mut carrier = lfilter(&CARR_25_320_B, &CARR_25_320_A, &white);
+    let (cb, ca) = butter4_bp_coeffs(25.0, 320.0, p.fs);
+    let mut carrier = lfilter(&cb, &ca, &white);
     let mean_c: f64 = carrier.iter().sum::<f64>() / (n as f64);
     let var_c: f64 = carrier
         .iter()
@@ -337,7 +584,7 @@ fn generate_and_filter_semg(
     if let Some(ov) = override_uv {
         semg_raw = ov.iter().map(|&v| v / 1000.0).collect();
     }
-    let semg_env = envelope(&semg_raw);
+    let semg_env = envelope(&semg_raw, p.fs);
     (intent_true, semg_raw, semg_env)
 }
 
@@ -373,11 +620,15 @@ fn solve_3x3(mut a: [[f64; 3]; 3], mut b: [f64; 3]) -> [f64; 3] {
 }
 
 pub fn run_cup37_signal_probe(p: &Cup37Parameters, pulse_uv: f64) -> Cup37SignalProbe {
+    if let Err(msg) = validate_cup37_probe(p, pulse_uv) {
+        panic!("Invalid Cup37 probe parameters: {msg}");
+    }
     let fs = p.fs;
     let n = (fs * p.duration).round() as usize + 1;
+    let t_step = p.duration / ((n - 1) as f64);
     let mut t = Vec::with_capacity(n);
     for i in 0..n {
-        t.push(p.duration * (i as f64) / ((n - 1) as f64));
+        t.push(if i + 1 == n { p.duration } else { (i as f64) * t_step });
     }
 
     let mut rng_base = NumpyPcg64::from_seed(p.seed);
@@ -385,7 +636,13 @@ pub fn run_cup37_signal_probe(p: &Cup37Parameters, pulse_uv: f64) -> Cup37Signal
     let baseline_uv: Vec<f64> = raw.iter().map(|&v| v * 1000.0).collect();
 
     // NumPy default_rng([p.seed, 37])
-    let mut rng = NumpyPcg64::from_entropy(&[(p.seed & 0xffff_ffff) as u32, 37u32]);
+    let lo = (p.seed & 0xffff_ffff) as u32;
+    let hi = (p.seed >> 32) as u32;
+    let mut rng = if hi == 0 {
+        NumpyPcg64::from_entropy(&[lo, 37u32])
+    } else {
+        NumpyPcg64::from_entropy(&[lo, hi, 37u32])
+    };
 
     let path = [0.76, 0.22, 0.02];
     let n_cal = fs.round() as usize;
@@ -451,7 +708,7 @@ pub fn run_cup37_signal_probe(p: &Cup37Parameters, pulse_uv: f64) -> Cup37Signal
     let n_imp = (3.0 * fs).round() as usize;
     let mut imp = vec![0.0; n_imp];
     imp[0] = 1.0;
-    let ff_imp = fast_filter(&imp);
+    let ff_imp = fast_filter(&imp, fs);
     let mut num = 0.0;
     let mut den = 0.0;
     for (idx, &v) in ff_imp.iter().enumerate() {
@@ -459,13 +716,14 @@ pub fn run_cup37_signal_probe(p: &Cup37Parameters, pulse_uv: f64) -> Cup37Signal
         num += (idx as f64) * e;
         den += e;
     }
-    let fast_filter_delay_ms = (num / den) * 1000.0 / fs;
+    let fast_filter_delay_ms = (num / den.max(1e-30)) * 1000.0 / fs;
 
     // Group delay of 2nd-order 4 Hz Butterworth lowpass at DC (w = 0):
     // gd(0) = sum(k * b[k]) / sum(b) - sum(k * a[k]) / sum(a)
-    let sb = LP_4_B[0] + LP_4_B[1] + LP_4_B[2];
-    let sa = LP_4_A[0] + LP_4_A[1] + LP_4_A[2];
-    let gd_samples = (LP_4_B[1] + 2.0 * LP_4_B[2]) / sb - (LP_4_A[1] + 2.0 * LP_4_A[2]) / sa;
+    let (lpb, lpa) = butter2_lp_coeffs(4.0, fs);
+    let sb = lpb[0] + lpb[1] + lpb[2];
+    let sa = lpa[0] + lpa[1] + lpa[2];
+    let gd_samples = (lpb[1] + 2.0 * lpb[2]) / sb - (lpa[1] + 2.0 * lpa[2]) / sa;
     let envelope_delay_ms = gd_samples * 1000.0 / fs;
     let attenuation_db = 20.0 * (injected_peak_uv / residual_peak_uv.max(1e-12)).log10();
 
@@ -502,12 +760,16 @@ pub fn simulate_cup37(
     p: &Cup37Parameters,
     semg_uv: Option<&[f64]>,
 ) -> Cup37Result {
+    let n = match validate_cup37_override(p, semg_uv) {
+        Ok(cnt) => cnt,
+        Err(msg) => panic!("Invalid Cup37 parameters: {msg}"),
+    };
     let mut rng = NumpyPcg64::from_seed(p.seed);
     let dt = 1.0 / p.fs;
-    let n = (p.duration * p.fs).round() as usize + 1;
+    let t_step = p.duration / ((n - 1) as f64);
     let mut t = Vec::with_capacity(n);
     for i in 0..n {
-        t.push(p.duration * (i as f64) / ((n - 1) as f64));
+        t.push(if i + 1 == n { p.duration } else { (i as f64) * t_step });
     }
 
     let (_, semg_raw, semg_env) = generate_and_filter_semg(&t, p, &mut rng, semg_uv);
@@ -584,7 +846,8 @@ pub fn simulate_cup37(
         prev_f = f;
     }
 
-    let semg_slow: Vec<f64> = lfilter(&REF_LP_1_2_B, &REF_LP_1_2_A, &semg_env)
+    let (ref_b, ref_a) = butter2_lp_coeffs(1.2, p.fs);
+    let semg_slow: Vec<f64> = lfilter(&ref_b, &ref_a, &semg_env)
         .into_iter()
         .map(|v| v.clamp(0.0, 1.35))
         .collect();

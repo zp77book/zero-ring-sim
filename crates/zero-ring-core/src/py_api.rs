@@ -1,26 +1,52 @@
 //! PyO3 native extension module `zero_ring_sim._rust_core` (`feature = "python"`).
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
-use pyo3::types::PyDict;
+use pyo3::types::{PyBool, PyDict};
 
-use crate::cup37::{run_cup37_signal_probe, simulate_cup37, Cup37Parameters};
+use crate::cup37::{
+    run_cup37_signal_probe, simulate_cup37, validate_cup37_override, validate_cup37_probe,
+    Cup37Parameters,
+};
 use crate::storm::{
-    scan_operating_envelope, simulate_jeddah, simulate_storm_batch, StormSummaryScalar,
+    scan_operating_envelope, simulate_jeddah, simulate_storm_batch, validate_envelope_axes,
+    validate_storm_batch_inputs, validate_storm_inputs, StormSummaryScalar,
 };
 use crate::vehicle::{
     simulate_vehicle, DriverParams, ScenarioConfig, VehicleParams, ZeroRingControllerParams,
 };
 
+fn validate_seed_i128(seed: i128) -> PyResult<u64> {
+    if seed < 0 || seed > (u64::MAX as i128) {
+        return Err(PyValueError::new_err("seed must be an integer in [0, 2^64 - 1]"));
+    }
+    Ok(seed as u64)
+}
+
 fn get_f64(d: &Bound<'_, PyDict>, key: &str, default: f64) -> PyResult<f64> {
     match d.get_item(key)? {
-        Some(v) => v.extract::<f64>(),
+        Some(v) => {
+            if v.is_instance_of::<PyBool>() {
+                return Err(PyValueError::new_err(format!("{key} must be a finite number, not bool")));
+            }
+            v.extract::<f64>()
+        }
         None => Ok(default),
     }
 }
 
 fn get_usize(d: &Bound<'_, PyDict>, key: &str, default: usize) -> PyResult<usize> {
     match d.get_item(key)? {
-        Some(v) => v.extract::<usize>(),
+        Some(v) => {
+            if v.is_instance_of::<PyBool>() {
+                return Err(PyValueError::new_err(format!("{key} must be an integer, not bool")));
+            }
+            let val = v.extract::<i128>()?;
+            if val < 0 || val > (usize::MAX as i128) {
+                return Err(PyValueError::new_err(format!("{key} must be a non-negative integer")));
+            }
+            Ok(val as usize)
+        }
         None => Ok(default),
     }
 }
@@ -170,6 +196,7 @@ fn simulate_vehicle_rs<'py>(
         controller: cp,
     };
 
+    cfg.validate().map_err(PyValueError::new_err)?;
     let res = py.allow_threads(|| simulate_vehicle(&cfg));
     let out = PyDict::new(py);
     out.set_item("scenario_name", res.scenario_name)?;
@@ -220,16 +247,18 @@ fn simulate_jeddah_rs<'py>(
     v0_kph: f64,
     mu: f64,
     wind_ms: f64,
-    seed: u64,
+    seed: i128,
     zero_ring_enabled: bool,
     enable_decel: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
+    let seed_u64 = validate_seed_i128(seed)?;
+    validate_storm_inputs(v0_kph, mu, wind_ms).map_err(PyValueError::new_err)?;
     let res = py.allow_threads(|| {
         simulate_jeddah(
             v0_kph,
             mu,
             wind_ms,
-            seed,
+            seed_u64,
             zero_ring_enabled,
             enable_decel,
             None,
@@ -285,16 +314,18 @@ fn simulate_storm_batch_rs<'py>(
     mus: Vec<f64>,
     winds: Vec<f64>,
     decels: Vec<bool>,
-    seed: u64,
+    seed: i128,
     zero_ring_enabled: bool,
 ) -> PyResult<Bound<'py, PyDict>> {
+    let seed_u64 = validate_seed_i128(seed)?;
+    validate_storm_batch_inputs(&speeds, &mus, &winds, &decels).map_err(PyValueError::new_err)?;
     let items = py.allow_threads(|| {
         simulate_storm_batch(
             &speeds,
             &mus,
             &winds,
             &decels,
-            seed,
+            seed_u64,
             zero_ring_enabled,
             None,
         )
@@ -309,9 +340,11 @@ fn scan_operating_envelope_rs<'py>(
     speeds: Vec<f64>,
     mus: Vec<f64>,
     winds: Vec<f64>,
-    seed: u64,
+    seed: i128,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let grid = py.allow_threads(|| scan_operating_envelope(&speeds, &mus, &winds, seed, None));
+    let seed_u64 = validate_seed_i128(seed)?;
+    validate_envelope_axes(&speeds, &mus, &winds).map_err(PyValueError::new_err)?;
+    let grid = py.allow_threads(|| scan_operating_envelope(&speeds, &mus, &winds, seed_u64, None));
     let out = PyDict::new(py);
     out.set_item("regions", grid.regions)?;
     out.set_item("raw", summaries_to_pydict(py, &grid.raw)?)?;
@@ -319,16 +352,84 @@ fn scan_operating_envelope_rs<'py>(
     Ok(out)
 }
 
+fn extract_cup37_params(
+    params_dict: Option<&Bound<'_, PyDict>>,
+    seed_arg: i128,
+) -> PyResult<Cup37Parameters> {
+    let def = Cup37Parameters::default();
+    let Some(d) = params_dict else {
+        let mut p = def;
+        p.seed = validate_seed_i128(seed_arg)?;
+        return Ok(p);
+    };
+    let seed_u64 = match d.get_item("seed")? {
+        Some(v) => {
+            if v.is_instance_of::<PyBool>() {
+                return Err(PyValueError::new_err("seed must be an integer, not bool"));
+            }
+            validate_seed_i128(v.extract::<i128>()?)?
+        }
+        None => validate_seed_i128(seed_arg)?,
+    };
+    Ok(Cup37Parameters {
+        duration: get_f64(d, "duration", def.duration)?,
+        fs: get_f64(d, "fs", def.fs)?,
+        seed: seed_u64,
+        cup_mass: get_f64(d, "cup_mass", def.cup_mass)?,
+        water_mass: get_f64(d, "water_mass", def.water_mass)?,
+        cup_height: get_f64(d, "cup_height", def.cup_height)?,
+        fill_ratio: get_f64(d, "fill_ratio", def.fill_ratio)?,
+        cup_radius: get_f64(d, "cup_radius", def.cup_radius)?,
+        mu_finger: get_f64(d, "mu_finger", def.mu_finger)?,
+        f_buckle: get_f64(d, "f_buckle", def.f_buckle)?,
+        delta_crit: get_f64(d, "delta_crit", def.delta_crit)?,
+        c_cup: get_f64(d, "c_cup", def.c_cup)?,
+        post_buckle_stiff_ratio: get_f64(
+            d,
+            "post_buckle_stiff_ratio",
+            def.post_buckle_stiff_ratio,
+        )?,
+        t_contact_start: get_f64(d, "t_contact_start", def.t_contact_start)?,
+        t_ramp_end: get_f64(d, "t_ramp_end", def.t_ramp_end)?,
+        t_lift_start: get_f64(d, "t_lift_start", def.t_lift_start)?,
+        t_lift_end: get_f64(d, "t_lift_end", def.t_lift_end)?,
+        lift_height: get_f64(d, "lift_height", def.lift_height)?,
+        f_target: get_f64(d, "f_target", def.f_target)?,
+        tremor_amp_m: get_f64(d, "tremor_amp_m", def.tremor_amp_m)?,
+        tremor_f1_hz: get_f64(d, "tremor_f1_hz", def.tremor_f1_hz)?,
+        tremor_f2_hz: get_f64(d, "tremor_f2_hz", def.tremor_f2_hz)?,
+        jolt1_time: get_f64(d, "jolt1_time", def.jolt1_time)?,
+        jolt1_amp_m: get_f64(d, "jolt1_amp_m", def.jolt1_amp_m)?,
+        jolt2_time: get_f64(d, "jolt2_time", def.jolt2_time)?,
+        jolt2_amp_m: get_f64(d, "jolt2_amp_m", def.jolt2_amp_m)?,
+        wrist_sway_acc_amp: get_f64(d, "wrist_sway_acc_amp", def.wrist_sway_acc_amp)?,
+        sensor_noise_std: get_f64(d, "sensor_noise_std", def.sensor_noise_std)?,
+        tau_sensor: get_f64(d, "tau_sensor", def.tau_sensor)?,
+        tau_actuator: get_f64(d, "tau_actuator", def.tau_actuator)?,
+        max_finger_vel: get_f64(d, "max_finger_vel", def.max_finger_vel)?,
+        m_d: get_f64(d, "m_d", def.m_d)?,
+        b_d: get_f64(d, "b_d", def.b_d)?,
+        k_d: get_f64(d, "k_d", def.k_d)?,
+        kp_force: get_f64(d, "kp_force", def.kp_force)?,
+        ki_force: get_f64(d, "ki_force", def.ki_force)?,
+        kd_force: get_f64(d, "kd_force", def.kd_force)?,
+        slosh_zeta: get_f64(d, "slosh_zeta", def.slosh_zeta)?,
+        squeeze_level_gain: get_f64(d, "squeeze_level_gain", def.squeeze_level_gain)?,
+        wall_slosh_coupling: get_f64(d, "wall_slosh_coupling", def.wall_slosh_coupling)?,
+    })
+}
+
 #[pyfunction]
-#[pyo3(signature = (closed_loop=true, seed=77, semg_uv=None))]
+#[pyo3(signature = (closed_loop=true, seed=77, semg_uv=None, params=None))]
 fn simulate_cup37_rs<'py>(
     py: Python<'py>,
     closed_loop: bool,
-    seed: u64,
+    seed: i128,
     semg_uv: Option<Vec<f64>>,
+    params: Option<&Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let mut p = Cup37Parameters::default();
-    p.seed = seed;
+    let p = extract_cup37_params(params, seed)?;
+    validate_cup37_override(&p, semg_uv.as_deref()).map_err(PyValueError::new_err)?;
     let res = py.allow_threads(|| simulate_cup37(closed_loop, &p, semg_uv.as_deref()));
     let out = PyDict::new(py);
     out.set_item("mode_name", res.mode_name)?;
@@ -367,14 +468,15 @@ fn simulate_cup37_rs<'py>(
 }
 
 #[pyfunction]
-#[pyo3(signature = (seed=77, pulse_uv=180.0))]
+#[pyo3(signature = (seed=77, pulse_uv=180.0, params=None))]
 fn run_cup37_signal_probe_rs<'py>(
     py: Python<'py>,
-    seed: u64,
+    seed: i128,
     pulse_uv: f64,
+    params: Option<&Bound<'py, PyDict>>,
 ) -> PyResult<Bound<'py, PyDict>> {
-    let mut p = Cup37Parameters::default();
-    p.seed = seed;
+    let p = extract_cup37_params(params, seed)?;
+    validate_cup37_probe(&p, pulse_uv).map_err(PyValueError::new_err)?;
     let probe = py.allow_threads(|| run_cup37_signal_probe(&p, pulse_uv));
     let out = PyDict::new(py);
     out.set_item("t", probe.t)?;
@@ -383,6 +485,9 @@ fn run_cup37_signal_probe_rs<'py>(
     out.set_item("corrected_uv", probe.corrected_uv)?;
     out.set_item("fast_filter_delay_ms", probe.fast_filter_delay_ms)?;
     out.set_item("envelope_delay_ms", probe.envelope_delay_ms)?;
+    out.set_item("injected_peak_uv", probe.injected_peak_uv)?;
+    out.set_item("residual_peak_uv", probe.residual_peak_uv)?;
+    out.set_item("attenuation_db", probe.attenuation_db)?;
     Ok(out)
 }
 
