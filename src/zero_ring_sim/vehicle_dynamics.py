@@ -39,6 +39,184 @@ from ._backend import BackendName, rust_core, use_rust
 WHEEL_NAMES: tuple[str, str, str, str] = ("FL", "FR", "RL", "RR")
 GRAVITY: float = 9.81
 AIR_DENSITY: float = 1.225
+MAX_SIM_STEPS: int = 5_000_000
+MAX_SUBSTEPS: int = 1_000
+MAX_DELAY_STEPS: int = 1_000_000
+
+
+def _is_finite_num(val: object) -> bool:
+    if isinstance(val, bool) or not isinstance(val, (int, float, np.number)):
+        return False
+    return bool(np.isfinite(float(val)))
+
+
+def _is_strict_int(val: object) -> bool:
+    return isinstance(val, (int, np.integer)) and not isinstance(val, bool)
+
+
+def _validate_scenario_config(cfg: ScenarioConfig) -> None:
+    vp = cfg.vehicle
+    dp = cfg.driver
+    cp = cfg.controller
+
+    scen_floats = (
+        cfg.v0_kph,
+        cfg.mu,
+        cfg.duration,
+        cfg.dt,
+        cfg.fault_time,
+        cfg.fault_burst_tau,
+        cfg.fault_drag_mu_ratio,
+        cfg.fault_lat_mu_ratio,
+        cfg.fault_steer_kick_rad,
+        cfg.fault_steer_kick_decay,
+        cfg.lane_half_width,
+        cfg.crosswind_base_mps,
+        cfg.crosswind_gust_mps,
+        cfg.crosswind_gust_start,
+        cfg.crosswind_gust_ramp,
+    )
+    if not all(_is_finite_num(v) for v in scen_floats):
+        raise ValueError("ScenarioConfig contains non-finite numeric parameter")
+    if cfg.v0_kph <= 0.0:
+        raise ValueError("v0_kph must be finite and positive")
+    if cfg.mu <= 0.0:
+        raise ValueError("mu must be finite and positive")
+    if cfg.duration <= 0.0 or cfg.dt <= 0.0:
+        raise ValueError("duration and dt must be finite and positive")
+    steps_f = round(float(cfg.duration) / float(cfg.dt))
+    if steps_f < 1 or steps_f > MAX_SIM_STEPS:
+        raise ValueError(f"duration / dt step count must be in [1, {MAX_SIM_STEPS}]")
+    if not _is_strict_int(cfg.n_substeps) or int(cfg.n_substeps) < 1 or int(cfg.n_substeps) > MAX_SUBSTEPS:
+        raise ValueError(f"n_substeps must be an integer in [1, {MAX_SUBSTEPS}]")
+    if not _is_strict_int(cfg.fault_wheel) or not (0 <= int(cfg.fault_wheel) < 4):
+        raise ValueError("fault_wheel must be an integer in 0..3")
+    if cfg.lane_half_width <= 0.0:
+        raise ValueError("lane_half_width must be positive")
+    if (
+        cfg.fault_burst_tau < 0.0
+        or cfg.fault_drag_mu_ratio < 0.0
+        or cfg.fault_lat_mu_ratio < 0.0
+        or cfg.fault_steer_kick_decay < 0.0
+        or cfg.crosswind_gust_ramp < 0.0
+    ):
+        raise ValueError("ScenarioConfig time constants and friction ratios must be non-negative")
+
+    vp_floats = (
+        vp.mass,
+        vp.iz,
+        vp.lf,
+        vp.lr,
+        vp.tf,
+        vp.tr,
+        vp.h_cg,
+        vp.rw,
+        vp.jw,
+        vp.roll_stiff_front,
+        vp.cd_a,
+        vp.cl_a,
+        vp.downforce_front_frac,
+        vp.af_side_ref,
+        vp.cy_max,
+        vp.x_cp,
+        vp.pacejka_b,
+        vp.pacejka_c,
+        vp.pacejka_e,
+        vp.kappa_peak,
+        vp.alpha_peak,
+        vp.c_roll,
+        vp.t_motor_max,
+        vp.tau_motor,
+        vp.tau_load_transfer,
+    )
+    if not all(_is_finite_num(v) for v in vp_floats):
+        raise ValueError("VehicleParams contains non-finite numeric parameter")
+    if (
+        vp.mass <= 0.0
+        or vp.iz <= 0.0
+        or vp.lf <= 0.0
+        or vp.lr <= 0.0
+        or vp.tf <= 0.0
+        or vp.tr <= 0.0
+        or vp.rw <= 0.0
+        or vp.jw <= 0.0
+    ):
+        raise ValueError("VehicleParams inertia and geometry dimensions must be positive")
+    if (
+        vp.h_cg < 0.0
+        or not (0.0 <= vp.roll_stiff_front <= 1.0)
+        or vp.cd_a < 0.0
+        or not (0.0 <= vp.downforce_front_frac <= 1.0)
+        or vp.af_side_ref < 0.0
+        or vp.cy_max < 0.0
+        or vp.c_roll < 0.0
+        or vp.t_motor_max < 0.0
+        or vp.tau_motor < 0.0
+        or vp.tau_load_transfer < 0.0
+    ):
+        raise ValueError("VehicleParams physical magnitudes and fractions out of bounds")
+    if (
+        vp.pacejka_b <= 0.0
+        or vp.pacejka_c <= 0.0
+        or vp.kappa_peak <= 0.0
+        or vp.alpha_peak <= 0.0
+        or vp.alpha_peak >= 0.5 * np.pi
+    ):
+        raise ValueError("VehicleParams Pacejka tire parameters out of bounds")
+
+    dp_floats = (
+        dp.reaction_delay,
+        dp.kp_y,
+        dp.kp_psi,
+        dp.kd_r,
+        dp.max_steer,
+        dp.max_steer_rate,
+        dp.tau_steer,
+    )
+    if not all(_is_finite_num(v) for v in dp_floats):
+        raise ValueError("DriverParams contains non-finite numeric parameter")
+    if dp.reaction_delay < 0.0 or dp.max_steer < 0.0 or dp.max_steer_rate < 0.0 or dp.tau_steer < 0.0:
+        raise ValueError("DriverParams delay, steering limits, and time constant must be non-negative")
+    if round(float(dp.reaction_delay) / float(cfg.dt)) > MAX_DELAY_STEPS:
+        raise ValueError("DriverParams reaction_delay exceeds maximum step buffer")
+
+    cp_floats = (
+        cp.control_dt,
+        cp.fault_detect_delay,
+        cp.k_r,
+        cp.k_psi,
+        cp.k_beta,
+        cp.k_y,
+        cp.k_ydot,
+        cp.mz_cmd_max,
+        cp.tau_dob,
+        cp.alloc_margin,
+        cp.w_mz,
+        cp.w_fx,
+        cp.w_balance,
+        cp.slip_guard_start,
+        cp.slip_guard_gain,
+        cp.sat_rho_thresh,
+        cp.sat_margin_thresh,
+        cp.sat_deficit_thresh,
+        cp.sat_hold_time,
+        cp.early_decel_mu_frac,
+    )
+    if not all(_is_finite_num(v) for v in cp_floats):
+        raise ValueError("ZeroRingControllerParams contains non-finite numeric parameter")
+    if (
+        cp.control_dt <= 0.0
+        or cp.fault_detect_delay < 0.0
+        or cp.mz_cmd_max < 0.0
+        or cp.tau_dob < 0.0
+        or cp.alloc_margin <= 0.0
+        or cp.w_mz < 0.0
+        or cp.w_fx < 0.0
+        or cp.w_balance < 0.0
+        or cp.sat_hold_time < 0.0
+        or cp.early_decel_mu_frac < 0.0
+    ):
+        raise ValueError("ZeroRingControllerParams bounds violated")
 
 
 class BoundaryState(str, Enum):
@@ -557,6 +735,7 @@ def _simulate_vehicle_rust(cfg: ScenarioConfig) -> SimulationResult:
 
 def simulate_vehicle(cfg: ScenarioConfig, *, backend: BackendName = "auto") -> SimulationResult:
     """Run closed-loop 3-DOF + 4-wheel nonlinear vehicle dynamics simulation."""
+    _validate_scenario_config(cfg)
     if use_rust(backend):
         return _simulate_vehicle_rust(cfg)
     vp = cfg.vehicle
@@ -919,11 +1098,15 @@ def simulate_vehicle(cfg: ScenarioConfig, *, backend: BackendName = "auto") -> S
     max_abs_yaw_rate = float(np.max(np.abs(r_out)))
     max_abs_beta_deg = float(np.rad2deg(np.max(np.abs(beta_out))))
     lane_departed = bool(max_abs_y > cfg.lane_half_width)
-    max_healthy_rho = float(np.max(rho_out[post_fault][:, healthy_cols]))
-    # Evaluate against the physical fault instant, including the detection lag.
-    # The controller above still uses only information observable at each step.
-    res_margin_out[post_fault] = 1 - rho_out[post_fault][:, healthy_cols].mean(axis=1)
-    min_residual_margin = float(np.min(res_margin_out[post_fault]))
+    if np.any(post_fault):
+        max_healthy_rho = float(np.max(rho_out[post_fault][:, healthy_cols]))
+        # Evaluate against the physical fault instant, including the detection lag.
+        # The controller above still uses only information observable at each step.
+        res_margin_out[post_fault] = 1 - rho_out[post_fault][:, healthy_cols].mean(axis=1)
+        min_residual_margin = float(np.min(res_margin_out[post_fault]))
+    else:
+        max_healthy_rho = 0.0
+        min_residual_margin = 1.0
     max_friction_violation = float(np.max(np.hypot(fx_tire_out, fy_tire_out) - cfg.mu * fz_out))
     final_speed_kph = float(vx_out[-1] * 3.6)
 

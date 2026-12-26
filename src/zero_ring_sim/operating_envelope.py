@@ -26,6 +26,7 @@ from .jeddah_storm import (
     LANE_HALF_WIDTH,
     StormSummary,
     _summary_from_rust_dict,
+    _validate_seed,
     simulate_storm_batch,
 )
 from .vehicle_dynamics import make_finland_140kph_scenario, make_jiading_160kph_scenario
@@ -208,27 +209,28 @@ def scan_operating_envelope(
     The paired raw run distinguishes precautionary requests from rescues
     which demonstrably change a failed outcome in this finite window.
     """
+    seed_i = _validate_seed(seed)
     speeds = _axis(np.arange(80, 181, 5) if speeds_kph is None else speeds_kph, "speeds_kph")
     adhesion = _axis(np.arange(10, 66) / 100 if mus is None else mus, "mus")
     wind = _axis([0, 18, 34] if winds_ms is None else winds_ms, "winds_ms", allow_zero=True)
     grid_shape = (wind.size, adhesion.size, speeds.size)
     if use_rust(backend):
         res = rust_core.scan_operating_envelope_rs(
-            speeds.tolist(), adhesion.tolist(), wind.tolist(), int(seed)
+            speeds.tolist(), adhesion.tolist(), wind.tolist(), seed_i
         )
         regions = np.frombuffer(res["regions"], dtype=np.int8).copy().reshape(grid_shape)
         raw = _summary_from_rust_dict(res["raw"], grid_shape)
         controlled = _summary_from_rust_dict(res["controlled"], grid_shape)
         if not np.array_equal(raw.boundary_alarm_triggered, controlled.boundary_alarm_triggered):
             raise RuntimeError("The paired trials diverged before the first brake request")
-        return EnvelopeResult(speeds, adhesion, wind, int(seed), regions, raw, controlled)
+        return EnvelopeResult(speeds, adhesion, wind, seed_i, regions, raw, controlled)
     # The leading axis indexes the policy, keeping the physical inputs identical.
     policies, w, mu, v = np.broadcast_arrays(
         np.array([False, True])[:, None, None, None],
         wind[:, None, None], adhesion[:, None], speeds,
     )
     paired = simulate_storm_batch(
-        v.ravel(), mu.ravel(), w.ravel(), seed=seed, enable_decel=policies.ravel(), backend="python"
+        v.ravel(), mu.ravel(), w.ravel(), seed=seed_i, enable_decel=policies.ravel(), backend="python"
     )
 
     def policy(i: int) -> StormSummary:
@@ -255,4 +257,4 @@ def scan_operating_envelope(
     regions = np.full(stable.shape, Region.OUTSIDE, dtype=np.int8)
     regions[stable] = Region.STABLE
     regions[decel] = Region.EARLY_DECEL_REQUEST
-    return EnvelopeResult(speeds, adhesion, wind, int(seed), regions, raw, controlled)
+    return EnvelopeResult(speeds, adhesion, wind, seed_i, regions, raw, controlled)

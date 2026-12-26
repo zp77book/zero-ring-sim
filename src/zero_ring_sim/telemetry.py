@@ -184,6 +184,12 @@ def build_vehicle_telemetry(
     }
 
 
+def _is_finite_real(val: Any) -> bool:
+    if isinstance(val, bool) or not isinstance(val, (int, float, np.number)):
+        return False
+    return bool(np.isfinite(float(val)))
+
+
 def validate_telemetry_payload(data: dict[str, Any]) -> None:
     """Validate a `zptel/v1.0` black-box telemetry JSON payload."""
     if not isinstance(data, dict) or data.get("schema") != ZPTEL_SCHEMA:
@@ -192,7 +198,7 @@ def validate_telemetry_payload(data: dict[str, Any]) -> None:
     n = None
     for key in required_series:
         arr = data.get(key)
-        if not isinstance(arr, list) or len(arr) < 2:
+        if not isinstance(arr, list) or len(arr) < 2 or not all(_is_finite_real(x) for x in arr):
             raise ValueError(f"Missing or invalid series `{key}`")
         if n is None:
             n = len(arr)
@@ -203,7 +209,14 @@ def validate_telemetry_payload(data: dict[str, Any]) -> None:
         raise ValueError("Missing `wheels` telemetry block")
     for key in ("fx", "fy", "fz", "rho", "torque"):
         mat = wheels.get(key)
-        if not isinstance(mat, list) or len(mat) != n or any(len(row) != 4 for row in mat):
+        if (
+            not isinstance(mat, list)
+            or len(mat) != n
+            or any(
+                not isinstance(row, list) or len(row) != 4 or not all(_is_finite_real(x) for x in row)
+                for row in mat
+            )
+        ):
             raise ValueError(f"Invalid wheel channel `wheels.{key}`")
 
 

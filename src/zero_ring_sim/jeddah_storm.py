@@ -141,8 +141,18 @@ def _allocate(limit, net, moment, half_track):
     return limit * np.array([fraction_l, fraction_r, fraction_l, fraction_r])
 
 
+def _validate_seed(seed: int) -> int:
+    if isinstance(seed, bool) or not isinstance(seed, (int, np.integer)):
+        raise ValueError("seed must be an integer in [0, 2^64 - 1]")
+    val = int(seed)
+    if val < 0 or val > 0xFFFF_FFFF_FFFF_FFFF:
+        raise ValueError("seed must be an integer in [0, 2^64 - 1]")
+    return val
+
+
 def _integrate(speed, grip, wind, seed, enabled, decel, trace):
     """Vectorized across cases, sampled-data forward integration across time."""
+    seed = _validate_seed(seed)
     v, driver = VehicleParams(cy_max=1.10), DriverParams()
     speed, grip, wind, decel = np.broadcast_arrays(
         *[np.asarray(x, dtype=float) for x in (speed, grip, wind)], np.asarray(decel, dtype=bool)
@@ -335,14 +345,15 @@ def simulate_storm_batch(v0_kph: ArrayLike, mu: ArrayLike, wind_ms: ArrayLike, *
                          zero_ring_enabled=True, enable_decel=True,
                          backend: BackendName = "auto") -> StormSummary:
     """Broadcast speed, grip, wind and deceleration switch over a common gust record."""
+    seed_i = _validate_seed(seed)
     if use_rust(backend):
         shape, speed, grip, wind, decel = _validate_storm_inputs(v0_kph, mu, wind_ms, enable_decel)
         raw = rust_core.simulate_storm_batch_rs(
             speed.tolist(), grip.tolist(), wind.tolist(), decel.tolist(),
-            int(seed), bool(zero_ring_enabled),
+            seed_i, bool(zero_ring_enabled),
         )
         return _summary_from_rust_dict(raw, shape)
-    return _integrate(v0_kph, mu, wind_ms, seed, zero_ring_enabled, enable_decel, False)
+    return _integrate(v0_kph, mu, wind_ms, seed_i, zero_ring_enabled, enable_decel, False)
 
 
 def simulate_jeddah(v0_kph: float = DEFAULT_SPEED_KPH, mu: float = DEFAULT_MU,
@@ -350,10 +361,11 @@ def simulate_jeddah(v0_kph: float = DEFAULT_SPEED_KPH, mu: float = DEFAULT_MU,
                     zero_ring_enabled: bool = True, enable_decel: bool = True,
                     backend: BackendName = "auto") -> StormResult:
     """Single 4.5 s fault window. Positive wind input denotes a rightward crosswind."""
+    seed_i = _validate_seed(seed)
     if use_rust(backend):
         _validate_storm_inputs(v0_kph, mu, wind_ms, enable_decel)
         raw = rust_core.simulate_jeddah_rs(
-            float(v0_kph), float(mu), float(wind_ms), int(seed),
+            float(v0_kph), float(mu), float(wind_ms), seed_i,
             bool(zero_ring_enabled), bool(enable_decel),
         )
         return StormResult(
@@ -394,7 +406,7 @@ def simulate_jeddah(v0_kph: float = DEFAULT_SPEED_KPH, mu: float = DEFAULT_MU,
             wind_ms=float(raw["wind_ms"]),
             seed=int(raw["seed"]),
         )
-    return _integrate(v0_kph, mu, wind_ms, seed, zero_ring_enabled, enable_decel, True)
+    return _integrate(v0_kph, mu, wind_ms, seed_i, zero_ring_enabled, enable_decel, True)
 
 
 @dataclass(frozen=True)
@@ -489,6 +501,7 @@ def simulate_navigation(*, seed: int | None = None, wind_ms: float | None = None
     """
     if seed is None:
         seed = 77 if storm is None else storm.seed
+    seed = _validate_seed(seed)
     if wind_ms is None:
         wind_ms = DEFAULT_WIND_MS if storm is None else storm.wind_ms
     if v0_kph is None:

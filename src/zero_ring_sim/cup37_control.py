@@ -35,6 +35,157 @@ GRAVITY: float = 9.81
 FINGER_NAMES: tuple[str, str, str, str, str] = ("Thumb", "Index", "Middle", "Ring", "Pinky")
 # Opposing-thumb equilibrium: Thumb = 1.0 * F_n, sum(4 fingers) = 1.0 * F_n
 FINGER_LOAD_SHARES: np.ndarray = np.array([1.00, 0.35, 0.30, 0.20, 0.15], dtype=float)
+MAX_CUP37_STEPS: int = 5_000_000
+MIN_CUP37_FS: float = 800.0
+MAX_CUP37_FS: float = 100_000.0
+
+
+def _is_finite_float(val: object) -> bool:
+    if isinstance(val, bool) or not isinstance(val, (int, float, np.number)):
+        return False
+    return bool(np.isfinite(float(val)))
+
+
+def _validate_cup37_params(p: Cup37Parameters) -> int:
+    if isinstance(p.seed, bool) or not isinstance(p.seed, (int, np.integer)):
+        raise ValueError("seed must be an integer in [0, 2^64 - 1]")
+    seed_i = int(p.seed)
+    if seed_i < 0 or seed_i > 0xFFFF_FFFF_FFFF_FFFF:
+        raise ValueError("seed must be an integer in [0, 2^64 - 1]")
+
+    float_vals = (
+        p.duration,
+        p.fs,
+        p.cup_mass,
+        p.water_mass,
+        p.cup_height,
+        p.fill_ratio,
+        p.cup_radius,
+        p.mu_finger,
+        p.f_buckle,
+        p.delta_crit,
+        p.c_cup,
+        p.post_buckle_stiff_ratio,
+        p.t_contact_start,
+        p.t_ramp_end,
+        p.t_lift_start,
+        p.t_lift_end,
+        p.lift_height,
+        p.f_target,
+        p.tremor_amp_m,
+        p.tremor_f1_hz,
+        p.tremor_f2_hz,
+        p.jolt1_time,
+        p.jolt1_amp_m,
+        p.jolt2_time,
+        p.jolt2_amp_m,
+        p.wrist_sway_acc_amp,
+        p.sensor_noise_std,
+        p.tau_sensor,
+        p.tau_actuator,
+        p.max_finger_vel,
+        p.m_d,
+        p.b_d,
+        p.k_d,
+        p.kp_force,
+        p.ki_force,
+        p.kd_force,
+        p.slosh_zeta,
+        p.squeeze_level_gain,
+        p.wall_slosh_coupling,
+    )
+    if not all(_is_finite_float(v) for v in float_vals):
+        raise ValueError("Cup37Parameters contains non-finite numeric parameter")
+    if p.fs <= MIN_CUP37_FS or p.fs > MAX_CUP37_FS:
+        raise ValueError("fs must be in (800.0, 100_000.0] Hz to satisfy 20-400 Hz sEMG Nyquist band")
+    if p.duration <= 0.0:
+        raise ValueError("duration must be positive")
+    steps = round(float(p.duration) * float(p.fs))
+    if steps < 2 or steps > MAX_CUP37_STEPS:
+        raise ValueError(f"duration * fs sample count must be in [2, {MAX_CUP37_STEPS}]")
+    if (
+        p.cup_mass < 0.0
+        or p.water_mass < 0.0
+        or p.total_mass <= 0.0
+        or p.cup_height <= 0.0
+        or not (0.0 <= p.fill_ratio <= 1.0)
+        or p.cup_radius <= 0.0
+        or p.mu_finger <= 0.0
+        or p.f_buckle <= 0.0
+        or p.delta_crit <= 0.0
+        or p.c_cup < 0.0
+        or p.post_buckle_stiff_ratio < 0.0
+    ):
+        raise ValueError("Cup37Parameters cup geometry, mass, or buckling bounds violated")
+    if (
+        p.t_contact_start < 0.0
+        or p.t_ramp_end <= p.t_contact_start
+        or p.t_lift_start < 0.0
+        or p.t_lift_start >= p.duration
+        or p.t_lift_end <= p.t_lift_start
+    ):
+        raise ValueError("Cup37Parameters timeline ordering violated")
+    if (
+        p.f_target <= 0.0
+        or p.tremor_f1_hz < 0.0
+        or p.tremor_f2_hz < 0.0
+        or p.sensor_noise_std < 0.0
+        or p.tau_sensor < 0.0
+        or p.tau_actuator < 0.0
+        or p.max_finger_vel < 0.0
+        or p.m_d <= 0.0
+        or p.b_d < 0.0
+        or p.k_d < 0.0
+        or p.slosh_zeta < 0.0
+        or p.squeeze_level_gain < 0.0
+    ):
+        raise ValueError("Cup37Parameters controller, sensor, or slosh parameters out of bounds")
+    return int(steps) + 1
+
+
+def _cup37_params_payload(p: Cup37Parameters) -> dict[str, float | int]:
+    return {
+        "duration": float(p.duration),
+        "fs": float(p.fs),
+        "seed": int(p.seed),
+        "cup_mass": float(p.cup_mass),
+        "water_mass": float(p.water_mass),
+        "cup_height": float(p.cup_height),
+        "fill_ratio": float(p.fill_ratio),
+        "cup_radius": float(p.cup_radius),
+        "mu_finger": float(p.mu_finger),
+        "f_buckle": float(p.f_buckle),
+        "delta_crit": float(p.delta_crit),
+        "c_cup": float(p.c_cup),
+        "post_buckle_stiff_ratio": float(p.post_buckle_stiff_ratio),
+        "t_contact_start": float(p.t_contact_start),
+        "t_ramp_end": float(p.t_ramp_end),
+        "t_lift_start": float(p.t_lift_start),
+        "t_lift_end": float(p.t_lift_end),
+        "lift_height": float(p.lift_height),
+        "f_target": float(p.f_target),
+        "tremor_amp_m": float(p.tremor_amp_m),
+        "tremor_f1_hz": float(p.tremor_f1_hz),
+        "tremor_f2_hz": float(p.tremor_f2_hz),
+        "jolt1_time": float(p.jolt1_time),
+        "jolt1_amp_m": float(p.jolt1_amp_m),
+        "jolt2_time": float(p.jolt2_time),
+        "jolt2_amp_m": float(p.jolt2_amp_m),
+        "wrist_sway_acc_amp": float(p.wrist_sway_acc_amp),
+        "sensor_noise_std": float(p.sensor_noise_std),
+        "tau_sensor": float(p.tau_sensor),
+        "tau_actuator": float(p.tau_actuator),
+        "max_finger_vel": float(p.max_finger_vel),
+        "m_d": float(p.m_d),
+        "b_d": float(p.b_d),
+        "k_d": float(p.k_d),
+        "kp_force": float(p.kp_force),
+        "ki_force": float(p.ki_force),
+        "kd_force": float(p.kd_force),
+        "slosh_zeta": float(p.slosh_zeta),
+        "squeeze_level_gain": float(p.squeeze_level_gain),
+        "wall_slosh_coupling": float(p.wall_slosh_coupling),
+    }
 
 
 @dataclass(frozen=True)
@@ -185,10 +336,12 @@ class Cup37SignalProbe:
         """Peak suppression includes the noise added by the reference channel."""
         peak = float(np.max(np.abs(self.injected_uv)))
         residual = float(np.max(np.abs(self.corrected_uv - self.baseline_uv)))
+        if not (np.isfinite(peak) and peak > 0.0 and np.isfinite(residual)):
+            raise ValueError("Signal probe metrics require finite positive injected peak")
         return {
             "injected_peak_uv": peak,
             "residual_peak_uv": residual,
-            "attenuation_db": float(20 * np.log10(peak / residual)),
+            "attenuation_db": float(20 * np.log10(peak / max(residual, 1e-12))),
             "fast_filter_delay_ms": self.fast_filter_delay_ms,
             "envelope_delay_ms": self.envelope_delay_ms,
         }
@@ -267,11 +420,12 @@ def run_cup37_signal_probe(
     have 1 μV RMS electronics noise. The simultaneous reference uses no lookahead.
     The fast-channel impulse energy centroid measures digital filtering only.
     """
-    p = params or Cup37Parameters()
-    if not np.isfinite(pulse_uv) or pulse_uv <= 0 or not 0 < p.jolt1_time < p.duration:
+    p = params if params is not None else Cup37Parameters()
+    _validate_cup37_params(p)
+    if not _is_finite_float(pulse_uv) or pulse_uv <= 0 or not 0 < p.jolt1_time < p.duration:
         raise ValueError("Use a finite positive pulse and an in-window shoulder jolt")
-    if use_rust(backend) and p == Cup37Parameters(seed=p.seed):
-        raw = rust_core.run_cup37_signal_probe_rs(int(p.seed), float(pulse_uv))
+    if use_rust(backend):
+        raw = rust_core.run_cup37_signal_probe_rs(int(p.seed), float(pulse_uv), _cup37_params_payload(p))
         return Cup37SignalProbe(
             t=np.asarray(raw["t"], dtype=float),
             baseline_uv=np.asarray(raw["baseline_uv"], dtype=float),
@@ -376,7 +530,7 @@ def simulate_cup37(
         Select native Rust (`_rust_core`) or pure-Python reference engine.
     """
     p = params if params is not None else Cup37Parameters()
-    n = int(round(p.duration * p.fs)) + 1
+    n = _validate_cup37_params(p)
     if semg_uv is not None:
         arr_ov = np.asarray(semg_uv, dtype=float)
         if arr_ov.shape != (n,) or not np.isfinite(arr_ov).all():
@@ -384,8 +538,8 @@ def simulate_cup37(
         ov_list = arr_ov.tolist()
     else:
         ov_list = None
-    if use_rust(backend) and p == Cup37Parameters(seed=p.seed):
-        raw = rust_core.simulate_cup37_rs(bool(closed_loop), int(p.seed), ov_list)
+    if use_rust(backend):
+        raw = rust_core.simulate_cup37_rs(bool(closed_loop), int(p.seed), ov_list, _cup37_params_payload(p))
         return Cup37Result(
             mode_name=str(raw["mode_name"]),
             closed_loop=bool(raw["closed_loop"]),

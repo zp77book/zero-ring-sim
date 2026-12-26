@@ -419,6 +419,12 @@ pub fn scan_operating_envelope_wasm(
     if !wind_ms.is_finite() || wind_ms < 0.0 {
         return Err(JsValue::from_str("Invalid wind_ms"));
     }
+    crate::storm::validate_envelope_axes(
+        &default_speeds,
+        &default_mus,
+        core::slice::from_ref(&wind_ms),
+    )
+    .map_err(JsValue::from_str)?;
 
     let grid = scan_operating_envelope(&default_speeds, &default_mus, &[wind_ms], seed, None);
     let ns = default_speeds.len();

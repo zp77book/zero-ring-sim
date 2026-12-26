@@ -32,6 +32,8 @@ from .jeddah_storm import (
     LANE_HALF_WIDTH,
     StormResult,
     _gust,
+    _validate_seed,
+    _validate_storm_inputs,
 )
 from .vehicle_dynamics import AIR_DENSITY, GRAVITY, BoundaryState, DriverParams, VehicleParams
 
@@ -152,6 +154,8 @@ def simulate_with_custom_controller(
     Uses the exact same seeded gust history, aerodynamics, steering lag, and
     Pacejka/brush tire friction circles as `simulate_jeddah(...)`.
     """
+    seed = _validate_seed(seed)
+    _validate_storm_inputs(v0_kph, mu, wind_ms, enable_decel)
     v = VehicleParams(cy_max=1.10)
     driver = DriverParams()
     t = np.arange(round(DURATION / DT) + 1) * DT
