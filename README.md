@@ -16,13 +16,13 @@
 
 After the right front fails, how much force can the other three tires still deliver? How tightly can a prosthetic hand hold a paper cup before the wall buckles? Five numerical experiments explore those limits. Each chart is regenerated from a time integration or a grid of paired integrations.
 
-**Version 4.0 (Dual-Core Digital Twin)** introduces `crates/zero-ring-core`, a single-source-of-truth 1000 Hz Rust physics kernel compiled to **both** a native Python extension (`PyO3` -> `zero_ring_sim._rust_core`) and a `111 KB` WebAssembly module (`wasm32-unknown-unknown`) powering the live F1 SIL laboratory at [zp77book.github.io/#lab](https://zp77book.github.io/#lab). All pure-Python reference implementations remain intact (`backend="python"`), verified to IEEE-754 parity (`< 1e-13`) against Rust PyO3 and Browser WASM.
+**Version 4.0 (Dual-Core Digital Twin)** introduces `crates/zero-ring-core`, a single-source-of-truth 1000 Hz Rust physics kernel compiled to **both** a native Python extension (`PyO3` -> `zero_ring_sim._rust_core`) and a `111 KB` WebAssembly module (`wasm32-unknown-unknown`) powering the live F1 SIL laboratory at [zp77book.github.io/#lab](https://zp77book.github.io/#lab). All pure-Python reference implementations remain intact (`backend="python"`), achieving tight IEEE-754 agreement (`≤ 2.3e-14` on reported benchmark scalars; see [ZP-TR-01 §7](docs/ZP-TR-01_Technical_Report.md#7双核同源实现与跨端一致校验--dual-core-rustwasmpython-parity)) against Rust PyO3 and Browser WASM, while automated CI regression tests in `tests/test_rust_python_parity.py` intentionally enforce wider cross-platform assertion tolerances (`rel < 1e-4` on full time-series, `rel < 1e-3` on attenuation dB, `abs < 1e-6 s` on alarm times).
 
 ## 中文
 
 右前轮失效后，剩下三条轮胎还有多少抓地力？仿生手要托住一杯温水，防滑和压瘪杯壁之间还差多少牛顿？五组实验保留成功和失败的轨迹，可以从原始状态量重新核算每个结果。
 
-**仓库 v4.0（双核数字孪生架构）** 引入单一真理源 Rust 物理内核 `crates/zero-ring-core`，一套 1000 Hz 代码同时编译为本地 Python 原生扩展（`PyO3` → `zero_ring_sim._rust_core`）与 `111 KB` 浏览器 WebAssembly 引擎（驱动官网 [zp77book.github.io/#lab](https://zp77book.github.io/#lab) 实时四轮极坐标摩擦圆与 2D 边界相图），同时完整保留可读性极高的纯 Python 参考源码（`backend="python"`），三端误差 `< 1e-13`。
+**仓库 v4.0（双核数字孪生架构）** 引入单一真理源 Rust 物理内核 `crates/zero-ring-core`，一套 1000 Hz 代码同时编译为本地 Python 原生扩展（`PyO3` → `zero_ring_sim._rust_core`）与 `111 KB` 浏览器 WebAssembly 引擎（驱动官网 [zp77book.github.io/#lab](https://zp77book.github.io/#lab) 实时四轮极坐标摩擦圆与 2D 边界相图），同时完整保留可读性极高的纯 Python 参考源码（`backend="python"`）：默认基准标量三端实测相对误差 `≤ 2.3e-14`（详见 [ZP-TR-01 第 7 节](docs/ZP-TR-01_Technical_Report.md)），而自动化回归套件 `tests/test_rust_python_parity.py` 为兼容不同平台/架构与数学库舍入差异有意放宽断言容差（全轨迹 `rel < 1e-4`、串扰衰减 dB `rel < 1e-3`、告警时刻 `abs < 1e-6 s`）。
 
 ## Architecture · 双核同源架构
 
@@ -44,19 +44,21 @@ After the right front fails, how much force can the other three tires still deli
 
 ## Mod Your Own Controller & Drag-and-Drop Replay · 40 行魔改控制律与黑匣子回放
 
-只需要修改 `src/zero_ring_sim/controller_template.py` 中的单个函数 `allocate_wheel_torques(state, params) -> (t_fl, t_fr, t_rl, t_rr)`（约 40 行），即可跑出你自己的 1000 Hz 三轮分配算法并拖入官网与官方零环 1.0 幽灵车同屏飙车：
+只需要将 [`src/zero_ring_sim/controller_template.py`](src/zero_ring_sim/controller_template.py)（或纯标准库独立示例 [`examples/custom_controller.py`](examples/custom_controller.py)）复制到任意目录，修改其中的单个函数 `allocate_wheel_torques(state, params) -> (t_fl, t_fr, t_rl, t_rr)`（约 40 行），即可在仓库外任意路径直接通过 `--controller` 跑出你自己的 1000 Hz 三轮分配算法并拖入官网与官方零环 1.0 幽灵车同屏飙车：
 
-Edit `allocate_wheel_torques(state, params)` in [`src/zero_ring_sim/controller_template.py`](src/zero_ring_sim/controller_template.py) (~40 lines) and export a `zptel/v1.0` black-box file:
+Copy [`src/zero_ring_sim/controller_template.py`](src/zero_ring_sim/controller_template.py) (or the standalone stdlib-only [`examples/custom_controller.py`](examples/custom_controller.py)) anywhere outside the repo, edit `allocate_wheel_torques(state, params)` (~40 lines), and export a `zptel/v1.0` black-box file:
 
 ```bash
 # 1. Optional: build native Rust PyO3 accelerator (works in pure Python too!)
 maturin develop --release --manifest-path crates/zero-ring-core/Cargo.toml --features python
 
-# 2. Run custom wind/speed/grip or your own controller & export 60 Hz telemetry
+# 2. Run custom wind/speed/grip or your own standalone controller & export 60 Hz telemetry
 zero-ring-sim --scenario jeddah --v0 120 --mu 0.48 --wind 40 --export-telemetry examples/jeddah_custom_40ms.zptel.json
 zero-ring-sim --scenario jeddah --wind 34 --controller my_controller.py --export-telemetry my_run.zptel.json
+# Also callable via module entry point:
+python -m zero_ring_sim.cli --scenario jeddah --wind 34 --controller my_controller.py --export-telemetry my_run.zptel.json
 
-# 3. Verify Rust vs Pure Python parity (< 1e-13 across all benchmarks)
+# 3. Run Rust vs Pure Python regression parity suite (benchmark scalars <= 2.3e-14; CI uses wider cross-platform tolerances)
 pytest -v tests/test_rust_python_parity.py
 ```
 
@@ -181,9 +183,9 @@ On the default 32 km run (seed 77), unanchored gear and pace-note fusion drifts 
 
 ### 05 Operating envelope
 
-80–180 km/h、μ = 0.10–0.65，三档侧风，每格使用相同阵风积分两次。黄色 250 格在告警、降速后回稳。忽略减速请求的对照也全部回稳，其中 230 格执行减速后增大了单轮末态裕度。另有 5 格只有忽略减速请求才通过末态验收。
+对应第 79 章林教授病房一角发问与第 81 章闭门评审折起的非对称收敛边界页，以及周院士当场要求把越界曲线从附图前移至摘要首页、由林越亲笔写下「适用边界 *」的工程准则。80–180 km/h、μ = 0.10–0.65，三档侧风，每格使用相同阵风积分两次。黄色 250 格在告警、降速后回稳。忽略减速请求的对照也全部回稳，其中 230 格执行减速后增大了单轮末态裕度。另有 5 格只有忽略减速请求才通过末态验收。
 
-The red cells fail at least one finite-window check. Of 1,037 such cells, **758** cross the lane line. In **858** the instantaneous external lateral load exceeds even the total tire-force budget at some point. Those two counts overlap. Open markers project the original Jiading and Finland cases onto nearby wind slices. The filled Jeddah marker is on its actual slice.
+Grounded in Professor Lin’s Ch. 79 ward-corner inquiry (and the asymmetric convergence boundary page he folded in Ch. 81) alongside Academician Zhou’s Ch. 81 closed-review directive to move the failure curve from the appendix onto Page 1 of the abstract — where Lin Yue hand-wrote `"适用边界*"`. The red cells fail at least one finite-window check. Of 1,037 such cells, **758** cross the lane line. In **858** the instantaneous external lateral load exceeds even the total tire-force budget at some point. Those two counts overlap. Open markers project the original Jiading and Finland cases onto nearby wind slices. The filled Jeddah marker is on its actual slice.
 
 ![适用边界 · Paired numerical sweeps at 0, 18 and 34 m/s](figures/fig05_operating_envelope_phase.png)
 
@@ -209,7 +211,7 @@ zero-ring-sim/
 │   ├── telemetry.py            zptel/v1.0 black-box protocol · 黑匣子协议
 │   ├── plotting.py             300 dpi charts · 出图
 │   └── cli.py                  Installed command · 命令行
-├── examples/                   jeddah_custom_40ms.zptel.json
+├── examples/                   custom_controller.py & jeddah_custom_40ms.zptel.json
 ├── scripts/run_all.py          Source-tree entry point
 ├── notebooks/                  Executed experiments
 ├── figures/                    PNGs and simulation_metrics.json

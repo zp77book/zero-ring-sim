@@ -8,7 +8,7 @@
 | --- | --- |
 | Release | [zero-ring-sim v4.0.0](../README.md) · Dual-Core Rust/WASM + PyO3 + Python · Zero-Ring 1.0 |
 | Archive | Jingxing Zero-Point Racing (#77) · 景行零点车队 · [数字典藏馆](https://zp77book.github.io/) |
-| Boundary review | Professor Lin (林教授) · `* Operating Envelope` |
+| Boundary review | Academician Zhou (周院士, Ch. 81 Page 1 abstract directive; Lin Yue wrote `适用边界*`) & Professor Lin (林教授, Ch. 79 ward inquiry & Ch. 81 folded boundary page) |
 | Computations | [Vehicle notebook](../notebooks/01_zero_ring_vehicle_dynamics.ipynb) · [Cup notebook](../notebooks/02_cup37_semg_impedance.ipynb) · [Numerical results](../figures/simulation_metrics.json) |
 
 ## 摘要 / Abstract
@@ -455,6 +455,8 @@ P^+&=(I-KH)P^-(I-KH)^\top+KRK^\top
 
 [operating_envelope.py](../src/zero_ring_sim/operating_envelope.py) · [图 05](../figures/fig05_operating_envelope_phase.png)
 
+> **出处 / Provenance.** 第 79 章林教授在病房一角开启对控制律失效边界的追问，并在第 81 章闭门评审旁听席折起非对称收敛边界一页；同场闭门评审中，周院士用红蓝铅笔点在第一页，明确指示将越界曲线从附图前移写入摘要首页，林越随即在摘要上方亲笔写下「适用边界」并打上星号（`*`）。In Ch. 79 Professor Lin opened the ward-corner inquiry into out-of-envelope failure and folded the asymmetric convergence boundary page at the Ch. 81 closed review; at that review Academician Zhou directed that the out-of-bounds failure curve be moved from the appendix onto Page 1 of the abstract, where Lin Yue hand-wrote `"适用边界"` with an asterisk (`*`).
+
 ### 6.1　配对设计与分类
 
 入场速度 80–180 km/h，每 5 km/h 一格。附着系数从 0.10 到 0.65，步长 0.01。侧风基准幅值分别为 0、18、34 m/s。每格都施加右前轮失效，使用与吉达单车相同的方程。两次积分都启用力矩矢量分配，唯一区别是是否执行减速请求。这里的对照与图 04 的纯驾驶员基线不同。
@@ -499,7 +501,9 @@ v4.0 引入单一真理源 Rust 求解器 `crates/zero-ring-core`（含按位复
 | 37 号纸杯稳态夹力波动 P2P (N) | `0.07833090` | `0.07833090` | `0.07833090` | `0.00e+00` | `2.27e-14` |
 | 37 号纸杯 180 μV 串扰抑制 (dB) | `36.23384286` | `36.23384286` | `36.23384286` | `0.00e+00` | `4.90e-15` |
 
-命令行工具同步新增 `--v0`、`--mu`、`--wind`、`--controller`、`--backend` 与 `--export-telemetry` 参数，可将任意 1000 Hz 仿真与自定义控制律（[`controller_template.py`](../src/zero_ring_sim/controller_template.py)）以 `zptel/v1.0` 协议导出为 60 Hz 黑匣子文件，拖入 [https://zp77book.github.io/#lab](https://zp77book.github.io/#lab) 与官方幽灵车同屏对比。
+**基准实测浮点一致度 vs. 自动化回归容差 / Measured benchmark agreement vs. automated test tolerances.** 上表记录的是默认基准标量在双核同源实算下达到的紧致 IEEE-754 浮点一致度（相对误差 `≤ 2.27e-14`，离散越界告警时刻与 1,176 格相图分类误差为 `0.00e+00`）。为了兼容不同操作系统、CPU 架构（`x86_64` / `aarch64`）、`libm` 数学库实现与 SIMD/FMA 融合乘加舍入差异，自动化回归测试 [`tests/test_rust_python_parity.py`](../tests/test_rust_python_parity.py) 对整段时域轨迹数组及派生指标有意采用更宽的断言容差（轨迹相对误差 `< 1e-4`、串扰衰减 dB 相对误差 `< 1e-3`、告警时刻绝对误差 `< 1e-6 s`）。The table above reports the tight IEEE-754 floating-point agreement measured on the default benchmark scalars (`≤ 2.27e-14` relative error, exact `0.00e+00` match on discrete alarm times and 1,176-cell envelope counts). By design, the automated regression suite [`tests/test_rust_python_parity.py`](../tests/test_rust_python_parity.py) enforces intentionally wider cross-platform assertion tolerances (`rel < 1e-4` on full time-series arrays, `rel < 1e-3` on attenuation dB, `abs < 1e-6 s` on alarm timestamps) so CI stays robust across OS, CPU architecture, `libm`, and FMA rounding variations.
+
+命令行工具同步新增 `--v0`、`--mu`、`--wind`、`--controller`、`--backend` 与 `--export-telemetry` 参数，可将任意 1000 Hz 仿真与自定义控制律（[`controller_template.py`](../src/zero_ring_sim/controller_template.py) 或独立纯标准库示例 [`examples/custom_controller.py`](../examples/custom_controller.py)，均支持复制到仓库外任意路径独立传入 `--controller`）以 `zptel/v1.0` 协议导出为 60 Hz 黑匣子文件，拖入 [https://zp77book.github.io/#lab](https://zp77book.github.io/#lab) 与官方幽灵车同屏对比。
 
 ## 8　适用范围 / Scope
 

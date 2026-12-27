@@ -267,3 +267,7 @@ def main(argv: list[str] | None = None, *, default_output: Path = Path("figures"
     tmp.write_text(payload + "\n", encoding="utf-8")
     tmp.replace(path)
     print(f"{perf_counter() - start:.2f} s  |  {path}")
+
+
+if __name__ == "__main__":
+    main()

@@ -2,8 +2,11 @@
 
 Jingxing Zero-Point Racing (#77) | https://zp77book.github.io/
 
-Edit `allocate_wheel_torques(state, params)` below (~40 lines) and run:
+Copy this file anywhere (or start from `examples/custom_controller.py`), edit
+`allocate_wheel_torques(state, params)` below (~40 lines), and run:
     zero-ring-sim --scenario jeddah --wind 40 --controller my_controller.py --export-telemetry run.zptel.json
+    # or:
+    python -m zero_ring_sim.cli --scenario jeddah --wind 40 --controller my_controller.py --export-telemetry run.zptel.json
 
 Then drag `run.zptel.json` into https://zp77book.github.io/#lab to race your
 algorithm head-to-head against the official Rust/WASM Zero-Ring 1.0 ghost car!
@@ -14,28 +17,10 @@ from __future__ import annotations
 import importlib.util
 import math
 from pathlib import Path
-from typing import Any, Callable
+from typing import TYPE_CHECKING, Any, Callable
 
-import numpy as np
-
-from .jeddah_storm import (
-    CORNERING_GAIN,
-    CURRENT_TAU,
-    DEFAULT_MU,
-    DEFAULT_SPEED_KPH,
-    DEFAULT_WIND_MS,
-    DT,
-    DURATION,
-    FAULT_TIME,
-    IMPACT_MASS,
-    IMPACT_TAU,
-    LANE_HALF_WIDTH,
-    StormResult,
-    _gust,
-    _validate_seed,
-    _validate_storm_inputs,
-)
-from .vehicle_dynamics import AIR_DENSITY, GRAVITY, BoundaryState, DriverParams, VehicleParams
+if TYPE_CHECKING:
+    from zero_ring_sim.jeddah_storm import StormResult
 
 
 def allocate_wheel_torques(
@@ -93,7 +78,7 @@ def allocate_wheel_torques(
     natural_mz = state["aero_moment"] + lf * cd * (fy[0] + fy[1]) - lr * (fy[2] + fy[3])
     mz_cmd = yaw_ref - natural_mz
 
-    # 3. Longitudinal force target (Professor Lin '*' early decel if saturated)
+    # 3. Longitudinal force target (Ch. 79/81 '*' Applicable Boundary early decel if saturated)
     if state["alarm_active"] and params.get("enable_decel", True):
         fx_net = -mass * 0.40 * params["gravity"] * mu
     else:
@@ -142,9 +127,9 @@ def load_controller_from_file(path: str | Path) -> ControllerFn:
 def simulate_with_custom_controller(
     controller: ControllerFn,
     *,
-    v0_kph: float = DEFAULT_SPEED_KPH,
-    mu: float = DEFAULT_MU,
-    wind_ms: float = DEFAULT_WIND_MS,
+    v0_kph: float | None = None,
+    mu: float | None = None,
+    wind_ms: float | None = None,
     seed: int = 77,
     enable_decel: bool = True,
     enforce_plant_friction_circle: bool = True,
@@ -154,6 +139,36 @@ def simulate_with_custom_controller(
     Uses the exact same seeded gust history, aerodynamics, steering lag, and
     Pacejka/brush tire friction circles as `simulate_jeddah(...)`.
     """
+    import numpy as np
+
+    from zero_ring_sim.jeddah_storm import (
+        CORNERING_GAIN,
+        CURRENT_TAU,
+        DEFAULT_MU,
+        DEFAULT_SPEED_KPH,
+        DEFAULT_WIND_MS,
+        DT,
+        DURATION,
+        FAULT_TIME,
+        IMPACT_MASS,
+        IMPACT_TAU,
+        LANE_HALF_WIDTH,
+        StormResult,
+        _gust,
+        _validate_seed,
+        _validate_storm_inputs,
+    )
+    from zero_ring_sim.vehicle_dynamics import (
+        AIR_DENSITY,
+        GRAVITY,
+        BoundaryState,
+        DriverParams,
+        VehicleParams,
+    )
+
+    v0_kph = DEFAULT_SPEED_KPH if v0_kph is None else v0_kph
+    mu = DEFAULT_MU if mu is None else mu
+    wind_ms = DEFAULT_WIND_MS if wind_ms is None else wind_ms
     seed = _validate_seed(seed)
     _validate_storm_inputs(v0_kph, mu, wind_ms, enable_decel)
     v = VehicleParams(cy_max=1.10)

@@ -9,7 +9,9 @@ Asserts all physical invariants and engineering benchmarks documented in ZP-TR-0
        3.5 m test lane under delayed human counter-steer.
     3. Finland 140 km/h (mu=0.14 + strong crosswind): Remaining 3 healthy wheels
        saturate their combined-slip friction circles and deterministically trigger
-       FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST (honoring Professor Lin '*').
+       FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST (Ch. 79/81 '*' Applicable
+       Boundary: Professor Lin's ward inquiry & folded page; Academician Zhou's
+       Page 1 abstract directive).
     4. Cup #37 (9/10 warm water): Closed-loop sEMG-impedance control holds contact
        force fluctuation strictly < 0.1 N inside the narrow [F_slip_min, F_buckle]
        window, halts wall dimple safely below buckling, and achieves zero spill.
