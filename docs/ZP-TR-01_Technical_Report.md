@@ -8,7 +8,7 @@
 | --- | --- |
 | Release | [zero-ring-sim v4.0.0](../README.md) · Dual-Core Rust/WASM + PyO3 + Python · Zero-Ring 1.0 |
 | Archive | Jingxing Zero-Point Racing (#77) · 景行零点车队 · [数字典藏馆](https://zp77book.github.io/) |
-| Boundary review | Academician Zhou (周院士, Ch. 81 Page 1 abstract directive; Lin Yue wrote `适用边界*`) & Professor Lin (林教授, Ch. 79 ward inquiry & Ch. 81 folded boundary page) |
+| Boundary review | Academician Zhou (周院士, Ch. 81 Page 1 abstract directive; Xu Yue wrote `适用边界*`) & Professor Xu (徐教授, Ch. 79 ward inquiry & Ch. 81 folded boundary page) |
 | Computations | [Vehicle notebook](../notebooks/01_zero_ring_vehicle_dynamics.ipynb) · [Cup notebook](../notebooks/02_cup37_semg_impedance.ipynb) · [Numerical results](../figures/simulation_metrics.json) |
 
 ## 摘要 / Abstract
@@ -455,7 +455,7 @@ P^+&=(I-KH)P^-(I-KH)^\top+KRK^\top
 
 [operating_envelope.py](../src/zero_ring_sim/operating_envelope.py) · [图 05](../figures/fig05_operating_envelope_phase.png)
 
-> **出处 / Provenance.** 第 79 章林教授在病房一角开启对控制律失效边界的追问，并在第 81 章闭门评审旁听席折起非对称收敛边界一页；同场闭门评审中，周院士用红蓝铅笔点在第一页，明确指示将越界曲线从附图前移写入摘要首页，林越随即在摘要上方亲笔写下「适用边界」并打上星号（`*`）。In Ch. 79 Professor Lin opened the ward-corner inquiry into out-of-envelope failure and folded the asymmetric convergence boundary page at the Ch. 81 closed review; at that review Academician Zhou directed that the out-of-bounds failure curve be moved from the appendix onto Page 1 of the abstract, where Lin Yue hand-wrote `"适用边界"` with an asterisk (`*`).
+> **出处 / Provenance.** 第 79 章徐教授在病房一角开启对控制律失效边界的追问，并在第 81 章闭门评审旁听席折起非对称收敛边界一页；同场闭门评审中，周院士用红蓝铅笔点在第一页，明确指示将越界曲线从附图前移写入摘要首页，徐越随即在摘要上方亲笔写下「适用边界」并打上星号（`*`）。In Ch. 79 Professor Xu opened the ward-corner inquiry into out-of-envelope failure and folded the asymmetric convergence boundary page at the Ch. 81 closed review; at that review Academician Zhou directed that the out-of-bounds failure curve be moved from the appendix onto Page 1 of the abstract, where Xu Yue hand-wrote `"适用边界"` with an asterisk (`*`).
 
 ### 6.1　配对设计与分类
 

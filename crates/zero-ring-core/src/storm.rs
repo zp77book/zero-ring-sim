@@ -20,7 +20,7 @@ pub const CORNERING_GAIN: f64 = 25.0;
 pub const IMPACT_MASS: f64 = 10.0;
 pub const IMPACT_TAU: f64 = 0.045;
 
-// Operating Envelope recovery criteria (Chapter 80 | Professor Lin '*')
+// Operating Envelope recovery criteria (Chapter 80 | Professor Xu '*')
 pub const END_Y_TOL_M: f64 = 0.25;
 pub const END_R_TOL_RAD_S: f64 = 0.025;
 pub const MAX_ENERGY_RATIO: f64 = 0.10;

@@ -183,9 +183,9 @@ On the default 32 km run (seed 77), unanchored gear and pace-note fusion drifts 
 
 ### 05 Operating envelope
 
-对应第 79 章林教授病房一角发问与第 81 章闭门评审折起的非对称收敛边界页，以及周院士当场要求把越界曲线从附图前移至摘要首页、由林越亲笔写下「适用边界 *」的工程准则。80–180 km/h、μ = 0.10–0.65，三档侧风，每格使用相同阵风积分两次。黄色 250 格在告警、降速后回稳。忽略减速请求的对照也全部回稳，其中 230 格执行减速后增大了单轮末态裕度。另有 5 格只有忽略减速请求才通过末态验收。
+对应第 79 章徐教授病房一角发问与第 81 章闭门评审折起的非对称收敛边界页，以及周院士当场要求把越界曲线从附图前移至摘要首页、由徐越亲笔写下「适用边界 *」的工程准则。80–180 km/h、μ = 0.10–0.65，三档侧风，每格使用相同阵风积分两次。黄色 250 格在告警、降速后回稳。忽略减速请求的对照也全部回稳，其中 230 格执行减速后增大了单轮末态裕度。另有 5 格只有忽略减速请求才通过末态验收。
 
-Grounded in Professor Lin’s Ch. 79 ward-corner inquiry (and the asymmetric convergence boundary page he folded in Ch. 81) alongside Academician Zhou’s Ch. 81 closed-review directive to move the failure curve from the appendix onto Page 1 of the abstract — where Lin Yue hand-wrote `"适用边界*"`. The red cells fail at least one finite-window check. Of 1,037 such cells, **758** cross the lane line. In **858** the instantaneous external lateral load exceeds even the total tire-force budget at some point. Those two counts overlap. Open markers project the original Jiading and Finland cases onto nearby wind slices. The filled Jeddah marker is on its actual slice.
+Grounded in Professor Xu’s Ch. 79 ward-corner inquiry (and the asymmetric convergence boundary page he folded in Ch. 81) alongside Academician Zhou’s Ch. 81 closed-review directive to move the failure curve from the appendix onto Page 1 of the abstract — where Xu Yue hand-wrote `"适用边界*"`. The red cells fail at least one finite-window check. Of 1,037 such cells, **758** cross the lane line. In **858** the instantaneous external lateral load exceeds even the total tire-force budget at some point. Those two counts overlap. Open markers project the original Jiading and Finland cases onto nearby wind slices. The filled Jeddah marker is on its actual slice.
 
 ![适用边界 · Paired numerical sweeps at 0, 18 and 34 m/s](figures/fig05_operating_envelope_phase.png)
 

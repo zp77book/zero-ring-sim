@@ -23,7 +23,7 @@ Engineering Principle:
     Zero-Ring 1.0 never fabricates grip beyond physical adhesion limits. When
     remaining healthy wheels saturate their combined-slip friction circles under
     extreme low-mu + crosswind disturbances, the boundary supervisor in
-    the tribute to Professor Lin (林教授) transitions to FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST.
+    the tribute to Professor Xu (徐教授) transitions to FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST.
 """
 
 from __future__ import annotations
@@ -323,7 +323,7 @@ class ZeroRingControllerParams:
     slip_guard_start: float = 0.80    # Fraction of kappa_peak where slip guard activates
     slip_guard_gain: float = 4200.0   # Proportional slip-ratio restoring torque gain [N*m]
 
-    # Friction-circle saturation supervisor (Professor Lin (林教授), '*')
+    # Friction-circle saturation supervisor (Professor Xu (徐教授), '*')
     sat_rho_thresh: float = 0.93      # Per-wheel combined-slip utilization threshold
     sat_margin_thresh: float = 0.14   # Mean residual friction-circle margin threshold
     sat_deficit_thresh: float = 160.0 # Yaw-moment allocation deficit threshold [N*m]
@@ -1000,7 +1000,7 @@ def simulate_vehicle(cfg: ScenarioConfig, *, backend: BackendName = "auto") -> S
                     t_raw += cp.slip_guard_gain * (-k_lim - kap[w_idx])
                 t_mot_cmd[w_idx] = float(np.clip(t_raw, -vp.t_motor_max, vp.t_motor_max))
 
-            # Friction-circle saturation supervisor (Professor Lin (林教授), '*')
+            # Friction-circle saturation supervisor (Professor Xu (徐教授), '*')
             # Check physical saturation on remaining healthy wheels
             n_sat = int(np.sum(healthy_rho >= cp.sat_rho_thresh))
             peak_healthy_rho = float(np.max(healthy_rho)) if len(healthy_rho) > 0 else 0.0
@@ -1190,7 +1190,7 @@ def make_finland_140kph_scenario() -> ScenarioConfig:
     FR corner failure exhaust the available moment before all three tires reach
     unit utilization. The supervisor triggers:
         FRICTION_CIRCLE_SATURATED -> EARLY_DECEL_REQUEST
-    following the '*' annotation by Professor Lin (林教授).
+    following the '*' annotation by Professor Xu (徐教授).
     """
     return ScenarioConfig(
         name="Finland 140 km/h Over-Limit Stress Test (Zero-Ring 1.0)",

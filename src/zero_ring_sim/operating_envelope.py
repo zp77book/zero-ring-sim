@@ -1,9 +1,9 @@
 """Chapters 79 & 81 | * Operating Envelope (适用边界*).
 
-Grounded in Professor Lin's (林教授) Ch. 79 ward-corner inquiry and Ch. 81 folded
+Grounded in Professor Xu's (徐教授) Ch. 79 ward-corner inquiry and Ch. 81 folded
 asymmetric-convergence boundary page, together with Academician Zhou's (周院士)
 Ch. 81 closed-review directive moving the out-of-bounds curve onto Page 1 of the
-abstract where Lin Yue hand-wrote "适用边界*".
+abstract where Xu Yue hand-wrote "适用边界*".
 
 The map is a sampled, finite-horizon experiment with the Jeddah vehicle model.
 Every point includes the FR fault. Pair two policies on the same wind history:

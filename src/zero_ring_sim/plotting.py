@@ -335,7 +335,7 @@ def plot_finland_140kph_friction_circle(
     fig.text(
         0.5,
         0.920,
-        "Chapter 80 Over-Limit Test · Combined-Slip Friction Circle Saturation & Boundary Supervision · Honoring Professor Lin (林教授) Applicability Boundary '*'",
+        "Chapter 80 Over-Limit Test · Combined-Slip Friction Circle Saturation & Boundary Supervision · Honoring Professor Xu (徐教授) Applicability Boundary '*'",
         ha="center",
         fontsize=9.4,
         color=SILVER_MUTED,
@@ -532,7 +532,7 @@ def plot_cup37_force_control(
     fig.text(
         0.5,
         0.920,
-        f"Volume IV · Lin Yue (林越) · Causal sEMG + 1000 Hz Admittance/Impedance Control"
+        f"Volume IV · Xu Yue (徐越) · Causal sEMG + 1000 Hz Admittance/Impedance Control"
         f"    |    Freeboard {res_cl.freeboard_mm:.1f} mm    ·    Force ripple {res_cl.steady_force_p2p:.4f} N",
         ha="center",
         fontsize=9.5,
@@ -802,7 +802,7 @@ def plot_operating_envelope(result, output_path: Path | str) -> Path:
     fig.subplots_adjust(left=.06, right=.973, bottom=.234, top=.745, wspace=.16)
     fig.suptitle("ZERO-RING 1.0   |   * Operating Envelope   /   三轮降级适用边界",
                  fontsize=15.5, y=.958, weight="bold")
-    fig.text(.5, .86, f"Professor Lin (林教授)    /    {result.regions.size:,} grid points"
+    fig.text(.5, .86, f"Professor Xu (徐教授)    /    {result.regions.size:,} grid points"
              f"    ·    {2*result.regions.size:,} paired-policy runs    ·    seed {result.seed}",
              ha="center", color=TITANIUM)
     palette = ["#17584F", "#AE7726", "#7B343B"]

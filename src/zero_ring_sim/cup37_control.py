@@ -3,7 +3,7 @@
 Jingxing Zero-Point Racing (#77) | ZERO-POINT (《零点》) Open Simulation Archive
 Official Homepage: https://zp77book.github.io/
 
-Reproduces Volume IV, where Lin Yue (林越) lifts Cup #37 (37 号薄壁纸杯) filled
+Reproduces Volume IV, where Xu Yue (徐越) lifts Cup #37 (37 号薄壁纸杯) filled
 9/10 with warm water using a five-finger surface-EMG (sEMG) bionic prosthetic hand.
 
 Physical Subsystems Modeled:
@@ -374,7 +374,7 @@ def _generate_and_filter_semg(
     n = len(t)
     fs = p.fs
 
-    # Smooth C2 neuromuscular activation profile from Lin Yue's residual forearm
+    # Smooth C2 neuromuscular activation profile from Xu Yue's residual forearm
     intent_true = np.zeros(n, dtype=float)
     mask_ramp = (t >= p.t_contact_start) & (t < p.t_ramp_end)
     s = (t[mask_ramp] - p.t_contact_start) / (p.t_ramp_end - p.t_contact_start)
@@ -622,7 +622,7 @@ def simulate_cup37(
         if t[i] < p.t_contact_start:
             f_ref[i] = 0.0
         elif t[i] < p.t_ramp_end:
-            # Smooth intent ramp guided by Lin Yue's sEMG initiation
+            # Smooth intent ramp guided by Xu Yue's sEMG initiation
             s_r = (t[i] - p.t_contact_start) / (p.t_ramp_end - p.t_contact_start)
             ramp = 10.0 * s_r**3 - 15.0 * s_r**4 + 6.0 * s_r**5
             f_ref[i] = p.f_target * ramp
