@@ -111,9 +111,9 @@ python -c "import zero_ring_sim as z; assert z.HAS_RUST_CORE; print(z.__version_
 zero-ring-sim --scenario cup37 --output-dir figures
 ```
 
-[Native wheels](.github/workflows/release-wheels.yml) 支持在 Actions 中手动试跑。解压对应平台的 artifact 后安装其中的 `.whl`。只有推送与包版本匹配的 `v*` 标签，且五个平台全部通过安装与对照测试，才会发布到 GitHub Releases。
+[Native wheels](.github/workflows/release-wheels.yml) 支持在 Actions 中手动试跑。解压对应平台的 artifact 后安装其中的 `.whl`。只有推送与包版本匹配的 `v*` 标签，且五个平台的构建与对应验证全部通过后，才会发布到 GitHub Releases。原生平台执行隔离安装与数值对照测试，交叉编译平台（当前临时在 Intel runner 上交叉编译的 macOS ARM64）执行 wheel 完整性及目标二进制架构（Mach-O `arm64` / `lipo`）静态检查。
 
-Manual runs produce downloadable ZIP artifacts only. Extract the wheel before installation. A matching version tag publishes the tested wheels and the native source archive (`.tar.gz`, requires Rust to build) after all five jobs pass.
+Manual runs produce downloadable ZIP artifacts only. Extract the wheel before installation. A matching version tag publishes the five verified wheels and the native source archive (`.tar.gz`, requires Rust to build) once all five platform checks pass — native runners execute isolated installation plus numerical parity tests, while cross-compiled targets (currently macOS ARM64 cross-built on `macos-15-intel`) undergo static wheel-integrity, `RECORD` SHA-256, and Mach-O `arm64` binary-architecture verification.
 
 ### From source · 源码安装
 
@@ -210,9 +210,9 @@ Grounded in Professor Xu’s Ch. 79 ward-corner inquiry (and the asymmetric conv
 
 [取证源码 / Signal forensics](src/zero_ring_sim/signal_forensics.py) · [交互实验 / Notebook 03](notebooks/03_suran_signal_forensics.ipynb)
 
-对应第 84 章雨夜高架桥钢伸缩缝误触发（作废 `8,600 km` 验证里程后完成 `100,000 km` 影子验证、`412` 次预警、`0` 次误触发）与第 89 章库姆塔格沙漠 `150 km/h`、`3 °C` 冲入流沙的 10 条脱敏盲测：未做相位补偿的因果低通滤波器在悬架通道上引入约 `100.2 ms` 群延迟，使钢伸缩缝触发 `0.40 s` 误刹；苏然采用匹配延迟对齐后实现 `0` 次误刹并在 `57.0 ms` 内稳定检出真薄冰。在 10 条脱敏盲测轨迹上，仅靠轮速的留一法分类准确率仅 `6/10`（`4/10` 误判，呼应彭驰的 `4/10` 失手），加入悬架行程高频垂向激励（15–95 Hz）后实时准确率跃升至 `10/10`，通道冲突降权门控将失控冲沟偏移从 `1.91 m` 压回 `1.06 m`。
+对应第 84 章雨夜高架桥钢伸缩缝误触发（作废 `8,600 km` 验证里程后完成 `100,000 km` 影子验证、`412` 次预警、`0` 次误触发）与第 89 章库姆塔格沙漠 `150 km/h`、`3 °C` 冲入流沙的 10 条合成轨迹留一验证（呼应小说脱敏盲测场景）：未做相位补偿的因果低通滤波器在悬架通道与快轮速通道间引入约 `100.2 ms` 的滤波器能量重心延迟差（本次伸缩缝响应峰值间隔 `90.0 ms`），使钢伸缩缝触发 `0.40 s` 误刹；苏然采用匹配延迟对齐后实现 `0` 次误刹，并在 `57.0 ms` 内检出真薄冰（相比原方案 `32.0 ms` 承担 `+25 ms` 的检出延迟代价）。在 10 条合成盲测轨迹上，仅靠轮速的留一法分类准确率仅 `6/10`（`4/10` 误判，呼应彭驰的 `4/10` 失手），加入悬架行程高频垂向激励（15–95 Hz）后实时准确率跃升至 `10/10`，通道冲突降权门控将失控冲沟偏移从 `1.91 m` 压回 `1.06 m`。
 
-Reproduces Su Ran's Ch. 84 wet-bridge steel expansion joint audit (`100.2 ms` uncompensated causal filter lag causing a `0.40 s` false brake pulse, reduced to `0` false triggers via matched-delay alignment while detecting true thin ice in `57.0 ms`) and Ch. 89's 10 timestamp-stripped Kumtag Desert traces (`150 km/h`, `3 °C`): wheel-speed-only leave-one-out accuracy is `6/10` (`4/10` misclassified, mirroring Peng Chi's miss), whereas adding suspension-travel high-frequency vertical excitation yields `10/10` real-time separation and disagreement-gated rear torque throttling prevents ditch departure (`1.91 m -> 1.06 m`).
+Reproduces Su Ran's Ch. 84 wet-bridge steel expansion joint audit (an inter-channel filter energy-centroid delay difference of `100.2 ms` — producing a `90.0 ms` response peak shift on the joint trace — causing a `0.40 s` false brake pulse, reduced to `0` false triggers via matched-delay alignment at a `+25 ms` true thin-ice latency cost, `32.0 -> 57.0 ms`) and Ch. 89's 10 synthetic Kumtag Desert traces (`150 km/h`, `3 °C`, mirroring the novel's blind test): wheel-speed-only leave-one-out accuracy is `6/10` (`4/10` misclassified, mirroring Peng Chi's miss), whereas adding suspension-travel high-frequency vertical excitation yields `10/10` real-time separation and disagreement-gated rear torque throttling prevents ditch departure (`1.91 m -> 1.06 m`).
 
 ![苏然 1000 Hz 信号取证 · Ch. 84 phase-lag false-brake rejection & Ch. 89 blind sand-vs-ice forensics](figures/fig06_suran_signal_forensics.png)
 

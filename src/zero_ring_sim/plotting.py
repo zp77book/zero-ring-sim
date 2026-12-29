@@ -988,16 +988,36 @@ def plot_finland_140kph_friction_circle(
 
     if res_fin.boundary_alarm_triggered and res_fin.boundary_alarm_time is not None:
         ta = res_fin.boundary_alarm_time
+        idx_a = int(np.argmin(np.abs(res_fin.t - ta)))
+        rho_at_alarm = float(np.max(res_fin.rho[idx_a, [0, 2, 3]]))
+        def_at_alarm = float(res_fin.mz_deficit[idx_a])
         ax_b.axvline(ta, color=pal.orange, linestyle="-", linewidth=2.1)
-        ax_b.annotate(
-            (
-                f"* 触发降速请求 @ {ta:.3f} s\n(单轮利用率 + 裕度 + 力矩缺口联合判定)"
+        ax_b.scatter([ta], [rho_at_alarm], color=pal.orange, edgecolor=pal.text_primary, s=46, zorder=7)
+        if rho_at_alarm < 0.93:
+            alarm_txt = (
+                f"* {ta:.3f} s 触发提前降速请求\n"
+                f"ρmax = {rho_at_alarm:.3f} (≥0.88) · 缺口 {def_at_alarm:.0f} N·m (≥320)\n"
+                f"持续判据达到 25 ms"
                 if zh
-                else f"* EARLY_DECEL_REQUEST @ {ta:.3f} s\n(joint utilization + margin + deficit gate)"
-            ),
-            xy=(ta, 0.95),
-            xytext=(ta + 0.56, 0.57),
-            fontsize=9.2,
+                else f"* {ta:.3f} s EARLY_DECEL_REQUEST\n"
+                f"ρmax = {rho_at_alarm:.3f} (≥0.88) · deficit {def_at_alarm:.0f} N·m (≥320)\n"
+                f"25 ms hold gate satisfied"
+            )
+        else:
+            alarm_txt = (
+                f"* {ta:.3f} s 触发提前降速请求\n"
+                f"ρmax = {rho_at_alarm:.3f} · 缺口 {def_at_alarm:.0f} N·m\n"
+                f"持续判据达到 25 ms"
+                if zh
+                else f"* {ta:.3f} s EARLY_DECEL_REQUEST\n"
+                f"ρmax = {rho_at_alarm:.3f} · deficit {def_at_alarm:.0f} N·m\n"
+                f"25 ms hold gate satisfied"
+            )
+        ax_b.annotate(
+            alarm_txt,
+            xy=(ta, rho_at_alarm),
+            xytext=(ta + 0.56, 0.55),
+            fontsize=8.9,
             fontweight="bold",
             color=pal.orange,
             bbox=dict(boxstyle="round,pad=0.35", facecolor=pal.card, edgecolor=pal.orange, lw=1.05),
@@ -1059,9 +1079,9 @@ def plot_finland_140kph_friction_circle(
     ax_c.set_title("(c) 横摆力矩缺口与降速响应" if zh else "(c) Yaw Authority Deficit & Early Decel", loc="left")
 
     note = (
-        "注：ρ=1.00 为轮胎摩擦圆物理极限；0.94 为分配器预留系数；0.93 为监督单轮参考阈值（告警需同时满足裕度与持续时间条件）。"
+        "注：ρ = 1.00 为摩擦圆物理极限，0.94 为分配器预留系数，0.93 为单轮监督参考阈值；监督器另设力矩缺口触发分支。"
         if zh
-        else "Note: ρ=1.00 physical tire limit; 0.94 allocator reserve; 0.93 supervisor ref (alarm requires joint margin/deficit/hold gate)."
+        else "Note: ρ = 1.00 physical limit, 0.94 allocator reserve, 0.93 single-wheel ref; supervisor also includes a yaw-deficit trigger branch."
     )
     return _export(fig, output_path, pal, fmt=fmt, note=note)
 
@@ -1394,22 +1414,22 @@ def plot_cup37_force_control(
     ax3.plot(res_cl.t[mask_z], res_cl.f_ref[mask_z], color=pal.text_muted, linestyle=":", linewidth=1.35,
              label="期望参考 F_ref" if zh else "Reference F_ref")
     ax3.plot(res_cl.t[mask_z], res_cl.f_contact[mask_z], color=pal.orange, linewidth=2.2,
-             label=f"实测接触力（P2P {res_cl.steady_force_p2p:.4f} N）" if zh else f"Contact force (P2P {res_cl.steady_force_p2p:.4f} N)")
+             label=f"仿真接触力（P2P {res_cl.steady_force_p2p:.4f} N）" if zh else f"Simulated contact force (P2P {res_cl.steady_force_p2p:.4f} N)")
     ax3.axvline(3.20, color=pal.amber, linestyle=":", linewidth=1.2)
     ax3.axvline(4.65, color=pal.amber, linestyle=":", linewidth=1.2)
     ax3.text(
         0.02,
         0.06,
         (
-            f"保持段均值 {res_cl.steady_force_mean:.3f} N  ·  最大跟踪误差 {res_cl.steady_force_max_err:.4f} N  ·  RMSE {res_cl.steady_force_rms_err:.4f} N"
+            f"全保持段 (1.30–6.00 s)：均值 {res_cl.steady_force_mean:.3f} N · 最大误差 {res_cl.steady_force_max_err:.4f} N · RMSE {res_cl.steady_force_rms_err:.4f} N"
             if zh
-            else f"Mean {res_cl.steady_force_mean:.3f} N  ·  Max err {res_cl.steady_force_max_err:.4f} N  ·  RMSE {res_cl.steady_force_rms_err:.4f} N"
+            else f"Full hold (1.30–6.00 s): Mean {res_cl.steady_force_mean:.3f} N · Max err {res_cl.steady_force_max_err:.4f} N · RMSE {res_cl.steady_force_rms_err:.4f} N"
         ),
         transform=ax3.transAxes,
-        fontsize=9.1,
+        fontsize=8.6,
         fontweight="bold",
         color=pal.orange,
-        bbox=dict(boxstyle="round,pad=0.30", facecolor=pal.card, edgecolor=pal.orange, lw=0.85),
+        bbox=dict(boxstyle="round,pad=0.28", facecolor=pal.card, edgecolor=pal.orange, lw=0.85),
     )
     ax3.set_xlim(2.2, 5.8)
     ax3.set_ylim(target - span, target + span)
@@ -1618,7 +1638,7 @@ def plot_jeddah_34ms_crosswind(
     ax_b1.plot(active.t, active.r, color=pal.orange, linewidth=2.1, label="ZERO-RING")
     ax_b1.set_ylabel("r [rad/s]")
     ax_b1.tick_params(labelbottom=False)
-    ax_b1.legend(loc="lower left", fontsize=8.4)
+    ax_b1.legend(loc="upper right", fontsize=8.4)
     ax_b1.set_title("(b) 横摆角速度与 Lyapunov 能量" if zh else "(b) Yaw Rate & Lyapunov V(t)", loc="left")
 
     ax_b2.axvline(FAULT_TIME, color=pal.amber, linestyle=":", linewidth=1.1)
@@ -1752,6 +1772,26 @@ def plot_operating_envelope(
     n_dep = int(red_info["lane_departures"])
     n_unset = int(red_info["in_lane_but_unsettled"])
 
+    # Dynamically compute transition speeds along the Jeddah slice (34 m/s, mu = 0.48)
+    idx_34 = int(np.argmin(np.abs(result.winds_ms - 34.0)))
+    wind_34 = float(result.winds_ms[idx_34])
+    mu_idx_full = int(np.argmin(np.abs(result.mus - 0.48)))
+    mu_ref = float(result.mus[mu_idx_full])
+    row_ref = result.regions[idx_34][mu_idx_full, :]
+    green_spds = result.speeds_kph[row_ref == 0]
+    amber_spds = result.speeds_kph[row_ref == 1]
+    red_spds = result.speeds_kph[row_ref == 2]
+    last_green = float(green_spds[-1]) if len(green_spds) > 0 else None
+    first_amber = float(amber_spds[0]) if len(amber_spds) > 0 else None
+    first_red = float(red_spds[0]) if len(red_spds) > 0 else None
+
+    kpi4_val = f"{last_green:g} km/h" if last_green is not None else "N/A"
+    kpi4_lbl = (
+        f"{wind_34:g} m/s · μ={mu_ref:.2f} 最后绿色采样点 (seed {result.seed})"
+        if zh
+        else f"{wind_34:g} m/s · μ={mu_ref:.2f} Last Green Cell (seed {result.seed})"
+    )
+
     fig = plt.figure(figsize=(15.0, 10.2), dpi=300)
     _draw_archive_header(
         fig,
@@ -1781,8 +1821,8 @@ def plot_operating_envelope(
                 pal.crimson,
             ),
             (
-                "120 km/h",
-                "吉达 34 m/s · μ=0.48 最后绿色采样点" if zh else "Jeddah 34 m/s · μ=0.48 Last Green Cell",
+                kpi4_val,
+                kpi4_lbl,
                 pal.orange,
             ),
         ],
@@ -1922,10 +1962,11 @@ def plot_operating_envelope(
         columnspacing=2.2,
     )
 
-    # --- Bottom-Left (d): Enlarged Jeddah Critical Boundary Zoom (34 m/s, 100–150 km/h, mu=0.41–0.55) ---
+    # --- Bottom-Left (d): Enlarged Jeddah Critical Boundary Zoom (dynamic transition bounds) ---
     ax_z = fig.add_subplot(gs_bot[0])
-    idx_34 = int(np.argmin(np.abs(result.winds_ms - 34.0)))
-    spd_mask = (result.speeds_kph >= 100.0) & (result.speeds_kph <= 150.0)
+    zoom_max_spd = max(150.0, (first_red + 5.0) if first_red is not None else 150.0)
+    zoom_max_spd = min(zoom_max_spd, float(result.speeds_kph[-1]))
+    spd_mask = (result.speeds_kph >= 100.0) & (result.speeds_kph <= zoom_max_spd)
     mu_mask = (result.mus >= 0.41) & (result.mus <= 0.55)
     spds_z = result.speeds_kph[spd_mask]
     mus_z = result.mus[mu_mask]
@@ -1956,20 +1997,70 @@ def plot_operating_envelope(
         (float(spds_z[0]) - 0.5 * dsp, mu_exact - 0.5 * dmu),
         float(spds_z[-1] - spds_z[0]) + dsp,
         dmu,
-        linewidth=1.9,
+        linewidth=1.5,
         edgecolor="#FFFFFF",
         facecolor="none",
+        alpha=0.82,
         zorder=5,
     )
     ax_z.add_patch(row_box)
-    ax_z.scatter([120.0], [mu_exact], marker="o", s=110, facecolors=pal.orange, edgecolors="#FFFFFF", linewidths=2.2, zorder=7)
+
+    # Fixed novel Jeddah reference point (orange filled circle at 120 km/h)
+    jeddah_ref_spd = 120.0
+    if spds_z[0] <= jeddah_ref_spd <= spds_z[-1]:
+        ax_z.scatter(
+            [jeddah_ref_spd],
+            [mu_exact],
+            marker="o",
+            s=105,
+            facecolors=pal.orange,
+            edgecolors="#FFFFFF",
+            linewidths=2.1,
+            zorder=7,
+        )
+
+    # Dynamically highlight the scanned last green cell with a crisp white cell outline
+    anchor_spd = last_green if last_green is not None else jeddah_ref_spd
+    if last_green is not None and spds_z[0] <= last_green <= spds_z[-1]:
+        green_cell_box = patches.Rectangle(
+            (last_green - 0.5 * dsp, mu_exact - 0.5 * dmu),
+            dsp,
+            dmu,
+            linewidth=2.4,
+            edgecolor="#FFFFFF",
+            facecolor="none",
+            zorder=6,
+        )
+        ax_z.add_patch(green_cell_box)
+
+    trans_parts: list[str] = []
+    if first_amber is not None:
+        trans_parts.append(f"{first_amber:g} 转黄降速" if zh else f"{first_amber:g} → amber decel")
+    if first_red is not None:
+        trans_parts.append(f"{first_red:g} 转红未通过" if zh else f"{first_red:g} → fail")
+    trans_line = " · ".join(trans_parts)
+
+    if last_green is not None and np.isclose(last_green, jeddah_ref_spd):
+        zoom_hdr = (
+            f"吉达参考 {jeddah_ref_spd:g} km/h · 最后绿色采样点"
+            if zh
+            else f"Jeddah ref {jeddah_ref_spd:g} km/h · last green cell"
+        )
+    elif last_green is not None:
+        zoom_hdr = (
+            f"最后绿色采样点 {last_green:g} km/h (吉达参考 {jeddah_ref_spd:g})"
+            if zh
+            else f"Last green cell {last_green:g} km/h (Jeddah ref {jeddah_ref_spd:g})"
+        )
+    else:
+        zoom_hdr = f"吉达参考 {jeddah_ref_spd:g} km/h" if zh else f"Jeddah ref {jeddah_ref_spd:g} km/h"
+
+    zoom_txt = f"{zoom_hdr}\n({trans_line})" if trans_line else zoom_hdr
     ax_z.annotate(
-        "吉达 120 km/h · 最后一个绿色采样点\n(125 转黄降速 · 145 转红未通过)"
-        if zh
-        else "Jeddah 120 km/h · last green sample\n(125 → amber decel · 145 → fail)",
-        xy=(120.0, mu_exact),
-        xytext=(124.0, mu_exact + 0.043),
-        fontsize=9.3,
+        zoom_txt,
+        xy=(anchor_spd, mu_exact),
+        xytext=(min(anchor_spd + 4.0, float(spds_z[-1]) - 22.0), mu_exact + 0.043),
+        fontsize=9.1,
         fontweight="bold",
         color="#FFFFFF",
         bbox=dict(boxstyle="round,pad=0.30", facecolor="#0D1117", edgecolor=pal.orange, lw=1.1, alpha=0.93),
@@ -1977,12 +2068,12 @@ def plot_operating_envelope(
         zorder=8,
     )
     ax_z.set_xticks(spds_z)
-    ax_z.set_xlabel("入场车速 [km/h]（5 km/h 离散采样步长）" if zh else "Entry Speed [km/h] (5 km/h discrete grid)")
+    ax_z.set_xlabel(f"入场车速 [km/h]（{dsp:g} km/h 离散采样步长）" if zh else f"Entry Speed [km/h] ({dsp:g} km/h discrete grid)")
     ax_z.set_ylabel("附着系数 μ" if zh else "Adhesion μ")
     ax_z.set_title(
-        "(d) 34 m/s 吉达临界边界局部放大（白框标出 μ = 0.48 整行）"
+        f"(d) {wind_34:g} m/s 吉达临界边界局部放大（白框标出 μ = {mu_exact:.2f} 行与最后绿格）"
         if zh
-        else "(d) 34 m/s Critical Boundary Zoom (White Box: μ = 0.48 Row)",
+        else f"(d) {wind_34:g} m/s Critical Boundary Zoom (μ = {mu_exact:.2f} Row & Last Green Cell)",
         loc="left",
     )
 
@@ -2061,14 +2152,14 @@ def plot_suran_signal_forensics(
         section="SIGNAL FORENSICS",
         title="苏然 · 信号取证" if zh else "Su Ran — Signal Forensics",
         subtitle=(
-            "1000 Hz 因果滤波相位滞后审计（雨夜桥面钢伸缩缝） ·  150 km/h、3 °C 脱敏盲测（嘉定黑冰 vs 库姆塔格流沙）"
+            "1000 Hz 因果滤波延迟审计（雨夜桥面钢伸缩缝） ·  150 km/h、3 °C 合成盲测留一验证（黑冰 vs 流沙）"
             if zh
-            else "1000 Hz Causal Phase-Lag Audit (Wet Steel Expansion Joint)  ·  150 km/h, 3 °C Blind Surface Forensics"
+            else "1000 Hz Causal Filter Delay Audit (Wet Steel Expansion Joint)  ·  150 km/h, 3 °C Synthetic Blind LOO Forensics"
         ),
         kpis=[
             (
                 f"{exp_a.causal_phase_lag_ms:.1f} ms",
-                "未补偿因果滤波滞后" if zh else "Uncompensated Causal Lag",
+                "两通道滤波器能量重心延迟差" if zh else "Inter-Channel Filter Centroid Delay",
                 pal.amber,
             ),
             (
@@ -2080,7 +2171,7 @@ def plot_suran_signal_forensics(
             ),
             (
                 f"{exp_b.wheel_only_eval.correct}/10 → {exp_b.wheel_plus_susp_eval.correct}/10",
-                "10 条脱敏盲测留一准确率" if zh else "10-Trace Blind LOO Accuracy",
+                "10 条合成轨迹留一验证" if zh else "10-Trace Synthetic LOO Accuracy",
                 pal.teal,
             ),
             (
@@ -2146,9 +2237,10 @@ def plot_suran_signal_forensics(
     y1r_max = max(28.0, float(np.max(joint.susp_aligned_env_ms2[m_a])) * 1.24)
     ax1_r.set_ylim(0.0, y1r_max)
 
-    # Explicit horizontal double-headed arrow illustrating the ~100.2 ms causal phase lag!
+    # Explicit horizontal double-headed arrow measuring exact response peak shift between curves
     t_pk_align = float(joint.t[int(np.argmax(joint.susp_aligned_env_ms2))])
     t_pk_naive = float(joint.t[int(np.argmax(joint.susp_naive_lagged_ms2))])
+    peak_shift_ms = (t_pk_naive - t_pk_align) * 1000.0
     y_arrow = 12.2
     ax1_r.annotate(
         "",
@@ -2160,10 +2252,10 @@ def plot_suran_signal_forensics(
     ax1_r.text(
         t_pk_naive + 0.015,
         y_arrow,
-        f"因果滞后 {exp_a.causal_phase_lag_ms:.1f} ms" if zh else f"Causal lag {exp_a.causal_phase_lag_ms:.1f} ms",
+        f"本次响应峰值间隔 {peak_shift_ms:.1f} ms" if zh else f"Response peak shift {peak_shift_ms:.1f} ms",
         ha="left",
         va="center",
-        fontsize=9.3,
+        fontsize=9.1,
         fontweight="bold",
         color=pal.amber,
         bbox=dict(boxstyle="round,pad=0.22", facecolor=pal.card, edgecolor=pal.amber, lw=0.85),
@@ -2312,7 +2404,7 @@ def plot_suran_signal_forensics(
     ax3.set_ylim(0.0, max(3.95, max(tr.feat_susp_hf_rms_mm for tr in sand_tr) * 1.32))
     ax3.set_xlabel("实时轮速平均滑移 κ（0.5 s 窗）[-]" if zh else "Real-Time Mean Slip κ (0.5 s) [-]")
     ax3.set_ylabel("悬架高频垂向激励 RMS (15–95 Hz) [mm]" if zh else "Susp. HF Vertical RMS (15–95 Hz) [mm]")
-    ax3.set_title("(c) 第 89 章 10 条脱敏盲测：圈出仅轮速误判 4 条" if zh else "(c) Ch. 89 Blind 10-Trace Feature Space (4 Misses Circled)", loc="left")
+    ax3.set_title("(c) 第 89 章 10 条合成轨迹留一验证：圈出仅轮速误判 4 条" if zh else "(c) Ch. 89 Synthetic 10-Trace LOO Space (4 Misses Circled)", loc="left")
 
     # --- Panel (d): Ch. 89 Disagreement Gate — 2 clean stacked strips (ZERO twin y-axis!) ---
     gs_d = gs[1, 1].subgridspec(2, 1, height_ratios=[1.35, 0.90], hspace=0.16)
