@@ -50,11 +50,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: ubuntu-24.04,     target: x86_64,  arch: x64,   manylinux: auto }
-          - { runner: ubuntu-24.04-arm, target: aarch64, arch: arm64, manylinux: auto }
-          - { runner: windows-2022,     target: x64,     arch: x64 }
-          - { runner: macos-15-intel,   target: x86_64,  arch: x64 }
-          - { runner: macos-15,         target: aarch64, arch: arm64 }
+          - { runner: ubuntu-24.04,     target: x86_64,                arch: x64,   manylinux: auto, cross_compiled: false }
+          - { runner: ubuntu-24.04-arm, target: aarch64,               arch: arm64, manylinux: auto, cross_compiled: false }
+          - { runner: windows-2022,     target: x64,                   arch: x64,   cross_compiled: false }
+          - { runner: macos-15-intel,   target: x86_64,                arch: x64,   cross_compiled: false }
+          # TODO: Flip back to native `runs-on: macos-15` (target: aarch64, arch: arm64, cross_compiled: false)
+          # once GitHub's hosted Apple Silicon runner capacity recovers.
+          - { runner: macos-15-intel,   target: aarch64-apple-darwin,  arch: x64,   cross_compiled: true, cross_arch: arm64 }
     env:
       RELEASE_VERSION: ${{ needs.sdist.outputs.version }}
     steps:
@@ -74,6 +76,13 @@ jobs:
         run: |
           mkdir native
           tar -xzf "source/zero_ring_sim-${RELEASE_VERSION}.tar.gz" -C native --strip-components=1
+      - name: Configure cross-compilation target and macOS deployment target
+        if: matrix.cross_compiled
+        shell: bash
+        run: |
+          export PATH="$HOME/.cargo/bin:$PATH"
+          rustup target add "${{ matrix.target }}"
+          echo "MACOSX_DEPLOYMENT_TARGET=11.0" >> "$GITHUB_ENV"
       - uses: PyO3/maturin-action@v1
         with:
           maturin-version: ${{ env.MATURIN_VERSION }}
@@ -83,7 +92,11 @@ jobs:
           manylinux: ${{ matrix.manylinux }}
           args: --release --strip --out dist
       - name: Install binary only in a clean venv and verify native parity
+        if: ${{ !matrix.cross_compiled }}
         run: python .github/scripts/check_wheel.py native/dist
+      - name: Verify cross-compiled wheel integrity and binary architecture
+        if: matrix.cross_compiled
+        run: python .github/scripts/check_wheel.py native/dist --cross-arch "${{ matrix.cross_arch }}"
       - uses: actions/upload-artifact@v6
         with:
           name: release-${{ matrix.runner }}-${{ matrix.target }}
