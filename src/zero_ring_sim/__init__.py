@@ -15,11 +15,29 @@ jeddah_storm :
     Seeded crosswind, torque degradation and dead reckoning.
 operating_envelope :
     Paired numerical experiments on a speed / grip / wind grid.
+signal_forensics :
+    Su Ran's Ch. 84 causal phase-lag false-brake rejection & Ch. 89 Kumtag blind
+    black-ice vs. shifting-sand suspension-fusion forensics.
+benchmark :
+    Zero-Ring Open Control Benchmark v1.0 with Professor Xu / Academician Zhou
+    physical disqualification (DQ) gates.
 plotting :
     Publication-grade dark-theme (#0D1117 / titanium silver / #FF5A1F) figures.
 """
 
 from ._backend import HAS_RUST_CORE
+from .benchmark import (
+    BENCHMARK_VERSION,
+    BUILTIN_CONTROLLERS,
+    BenchmarkEntry,
+    CupTaskResult,
+    VehicleTaskResult,
+    benchmark_payload,
+    evaluate_controller,
+    format_benchmark_table,
+    load_benchmark_hooks,
+    run_benchmark_suite,
+)
 from .controller_template import (
     allocate_wheel_torques,
     load_controller_from_file,
@@ -42,6 +60,20 @@ from .jeddah_storm import (
     simulate_storm_batch,
 )
 from .operating_envelope import EnvelopeResult, Region, scan_operating_envelope
+from .signal_forensics import (
+    BlindSurfaceTrace,
+    ClassifierEval,
+    DisagreementGateRun,
+    ExpansionJointParams,
+    ExpansionJointResult,
+    JointTrialTrace,
+    KumtagBlindParams,
+    KumtagBlindResult,
+    SuRanForensicsSuite,
+    run_expansion_joint_forensics,
+    run_kumtag_blind_forensics,
+    run_suran_signal_forensics,
+)
 from .telemetry import (
     ZPTEL_SCHEMA,
     build_storm_telemetry,
@@ -61,29 +93,51 @@ from .vehicle_dynamics import (
 )
 
 __all__ = [
+    "BENCHMARK_VERSION",
+    "BUILTIN_CONTROLLERS",
+    "BenchmarkEntry",
+    "BlindSurfaceTrace",
     "BoundaryState",
+    "ClassifierEval",
     "Cup37Parameters",
     "Cup37Result",
     "Cup37SignalProbe",
+    "CupTaskResult",
+    "DisagreementGateRun",
     "EnvelopeResult",
+    "ExpansionJointParams",
+    "ExpansionJointResult",
     "HAS_RUST_CORE",
+    "JointTrialTrace",
+    "KumtagBlindParams",
+    "KumtagBlindResult",
     "NavigationResult",
     "Region",
     "ScenarioConfig",
     "SimulationResult",
     "StormResult",
+    "SuRanForensicsSuite",
     "VehicleParams",
+    "VehicleTaskResult",
     "ZPTEL_SCHEMA",
     "ZeroRingControllerParams",
     "allocate_wheel_torques",
+    "benchmark_payload",
     "build_storm_telemetry",
     "build_vehicle_telemetry",
+    "evaluate_controller",
+    "format_benchmark_table",
+    "load_benchmark_hooks",
     "load_controller_from_file",
     "make_finland_140kph_scenario",
     "make_jiading_160kph_scenario",
     "navigation_sensitivity",
+    "run_benchmark_suite",
     "run_cup37_benchmark",
     "run_cup37_signal_probe",
+    "run_expansion_joint_forensics",
+    "run_kumtag_blind_forensics",
+    "run_suran_signal_forensics",
     "save_telemetry",
     "scan_operating_envelope",
     "simulate_cup37",
@@ -95,4 +149,4 @@ __all__ = [
     "validate_telemetry_payload",
 ]
 
-__version__ = "4.0.1"
+__version__ = "4.1.0"

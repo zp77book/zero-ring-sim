@@ -38,13 +38,14 @@ def _vehicle_metrics(result):
     }
 
 
-def jiading(out: Path) -> dict:
+def jiading(out: Path, *, lang: str = "zh", theme: str = "dark", fmt: str = "png") -> dict:
     cfg = make_jiading_160kph_scenario(zero_ring_enabled=True)
     active = simulate_vehicle(cfg)
     base = simulate_vehicle(make_jiading_160kph_scenario(zero_ring_enabled=False))
     plotting.plot_jiading_160kph_comparison(
-        active, base, out / "fig01_jiading_160kph_comparison.png",
+        active, base, out / f"fig01_jiading_160kph_comparison.{fmt}",
         fault_time=cfg.fault_time, lane_half_width=cfg.lane_half_width,
+        lang=lang, theme=theme, fmt=fmt,
     )
     print(f"  peak |Y| {base.max_abs_y:.4f} -> {active.max_abs_y:.4f} m  "
           f"Min Avg Margin {active.min_avg_margin:.2%}  "
@@ -53,12 +54,13 @@ def jiading(out: Path) -> dict:
             "jiading_no_zero_ring_baseline": _vehicle_metrics(base)}
 
 
-def finland(out: Path) -> dict:
+def finland(out: Path, *, lang: str = "zh", theme: str = "dark", fmt: str = "png") -> dict:
     cfg = make_finland_140kph_scenario()
     result = simulate_vehicle(cfg)
     plotting.plot_finland_140kph_friction_circle(
-        result, out / "fig02_finland_140kph_friction_circle.png",
+        result, out / f"fig02_finland_140kph_friction_circle.{fmt}",
         mu=cfg.mu, fault_time=cfg.fault_time,
+        lang=lang, theme=theme, fmt=fmt,
     )
     peak = result.rho[result.t >= cfg.fault_time].max(axis=0)
     print(f"  {result.boundary_alarm_label} at {result.boundary_alarm_time} s  "
@@ -89,14 +91,15 @@ def _cup_metrics(result):
     }
 
 
-def cup37(out: Path) -> dict:
+def cup37(out: Path, *, lang: str = "zh", theme: str = "dark", fmt: str = "png") -> dict:
     params = Cup37Parameters()
     closed, opened = run_cup37_benchmark(params)
     signal = run_cup37_signal_probe(params)
     replay = simulate_cup37(params=params, semg_uv=signal.corrected_uv)
     plotting.plot_cup37_force_control(
-        closed, opened, out / "fig03_cup37_force_control.png",
+        closed, opened, out / f"fig03_cup37_force_control.{fmt}",
         delta_crit_mm=params.delta_crit * 1000,
+        lang=lang, theme=theme, fmt=fmt,
     )
     print(f"  ripple {closed.steady_force_p2p:.4f} N  "
           f"rise {closed.max_water_rise_mm:.3f}/{closed.freeboard_mm:.1f} mm  "
@@ -120,7 +123,7 @@ def cup37(out: Path) -> dict:
     }
 
 
-def jeddah(out: Path) -> dict:
+def jeddah(out: Path, *, lang: str = "zh", theme: str = "dark", fmt: str = "png") -> dict:
     from .jeddah_storm import navigation_sensitivity, simulate_jeddah, simulate_navigation
 
     active = simulate_jeddah()
@@ -128,7 +131,8 @@ def jeddah(out: Path) -> dict:
     excess = simulate_jeddah(wind_ms=60)
     nav = simulate_navigation(storm=active)
     plotting.plot_jeddah_34ms_crosswind(
-        active, base, excess, nav, out / "fig04_jeddah_34ms_crosswind.png"
+        active, base, excess, nav, out / f"fig04_jeddah_34ms_crosswind.{fmt}",
+        lang=lang, theme=theme, fmt=fmt,
     )
     print(f"  peak |Y| {base.max_abs_y:.3f} -> {active.max_abs_y:.3f} m  "
           f"stress test: {excess.boundary_alarm_label}")
@@ -143,17 +147,40 @@ def jeddah(out: Path) -> dict:
     }
 
 
-def envelope(out: Path) -> dict:
+def envelope(out: Path, *, lang: str = "zh", theme: str = "dark", fmt: str = "png") -> dict:
     from .operating_envelope import scan_operating_envelope
 
     result = scan_operating_envelope()
-    plotting.plot_operating_envelope(result, out / "fig05_operating_envelope_phase.png")
+    plotting.plot_operating_envelope(
+        result, out / f"fig05_operating_envelope_phase.{fmt}",
+        lang=lang, theme=theme, fmt=fmt,
+    )
     metrics = result.metrics()
     print(" ", metrics["region_counts"])
     return {"operating_envelope": metrics}
 
 
-SCENARIOS = {f.__name__: f for f in (jiading, finland, cup37, jeddah, envelope)}
+def forensics(out: Path, *, lang: str = "zh", theme: str = "dark", fmt: str = "png") -> dict:
+    from .signal_forensics import run_suran_signal_forensics
+
+    suite = run_suran_signal_forensics()
+    plotting.plot_suran_signal_forensics(
+        suite, out / f"fig06_suran_signal_forensics.{fmt}",
+        lang=lang, theme=theme, fmt=fmt,
+    )
+    m = suite.metrics()
+    ch84 = m["ch84_expansion_joint"]
+    ch89 = m["ch89_kumtag_blind_classification"]
+    print(
+        f"  Ch.84 false brake {ch84['steel_false_brake_naive_s']:.2f} s -> "
+        f"{ch84['steel_false_brake_aligned_s']:.2f} s  |  "
+        f"Ch.89 blind LOO {ch89['wheel_speed_only']['correct']}/10 -> "
+        f"{ch89['wheel_plus_suspension']['correct']}/10"
+    )
+    return {"suran_signal_forensics": m}
+
+
+SCENARIOS = {f.__name__: f for f in (jiading, finland, cup37, jeddah, envelope, forensics)}
 
 
 def _run_custom_or_export(args: argparse.Namespace) -> None:
@@ -230,12 +257,24 @@ def main(argv: list[str] | None = None, *, default_output: Path = Path("figures"
     parser.add_argument("--scenario", choices=["all", *SCENARIOS], default="all")
     parser.add_argument("--output-dir", type=Path, default=default_output,
                         help="figure and JSON directory (default: figures)")
+    parser.add_argument("--lang", choices=["zh", "en"], default="zh",
+                        help="figure language: zh (Chinese showcase + EN archive header, default) or en (English technical)")
+    parser.add_argument("--theme", choices=["dark", "print"], default="dark",
+                        help="figure visual theme: dark (#0D1117 archive, default) or print (white paper)")
+    parser.add_argument("--format", choices=["png", "svg", "pdf"], default="png", dest="fmt",
+                        help="figure output format: png (default, 300 dpi), svg, or pdf")
+    parser.add_argument("--no-metrics", action="store_true",
+                        help="render figures only without writing simulation_metrics.json")
     parser.add_argument("--v0", type=float, default=None, help="override entry speed [km/h]")
     parser.add_argument("--mu", type=float, default=None, help="override tire friction coefficient [-]")
     parser.add_argument("--wind", type=float, default=None, help="override crosswind magnitude [m/s]")
     parser.add_argument("--seed", type=int, default=77, help="RNG seed for storm gusts (default: 77)")
     parser.add_argument("--controller", type=Path, default=None,
                         help="custom Python controller defining allocate_wheel_torques(state, params)")
+    parser.add_argument("--benchmark", action="store_true",
+                        help="run Zero-Ring Benchmark v1.0 across 3 tasks under Professor Xu / Academician Zhou DQ gates")
+    parser.add_argument("--json", type=Path, default=None, dest="json_out",
+                        help="write JSON scorecard when running --benchmark")
     parser.add_argument("--backend", choices=["auto", "rust", "python"], default="auto",
                         help="physics engine backend (default: auto -> Rust PyO3 if available)")
     parser.add_argument("--export-telemetry", type=Path, default=None,
@@ -244,6 +283,21 @@ def main(argv: list[str] | None = None, *, default_output: Path = Path("figures"
 
     start = perf_counter()
     print(f"ZERO-RING-SIM v{__version__}  |  https://zp77book.github.io/")
+
+    if args.benchmark:
+        from .benchmark import benchmark_payload, format_benchmark_table, run_benchmark_suite
+
+        entries = run_benchmark_suite(controller_path=args.controller, seed=args.seed)
+        print(format_benchmark_table(entries))
+        if args.json_out is not None:
+            args.json_out.parent.mkdir(parents=True, exist_ok=True)
+            args.json_out.write_text(
+                json.dumps(benchmark_payload(entries, seed=args.seed), indent=2, ensure_ascii=False) + "\n",
+                encoding="utf-8",
+            )
+            print(f"  saved benchmark JSON -> {args.json_out}")
+        print(f"{perf_counter() - start:.2f} s")
+        return
 
     if args.export_telemetry is not None or args.controller is not None or any(
         x is not None for x in (args.v0, args.mu, args.wind)
@@ -261,12 +315,15 @@ def main(argv: list[str] | None = None, *, default_output: Path = Path("figures"
         data = json.loads(path.read_text(encoding="utf-8"))
     for i, name in enumerate(runs, 1):
         print(f"[{i}/{len(runs)}] {name}", flush=True)
-        data.update(SCENARIOS[name](out))
-    payload = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
-    tmp = path.with_suffix(".json.tmp")
-    tmp.write_text(payload + "\n", encoding="utf-8")
-    tmp.replace(path)
-    print(f"{perf_counter() - start:.2f} s  |  {path}")
+        data.update(SCENARIOS[name](out, lang=args.lang, theme=args.theme, fmt=args.fmt))
+    if not args.no_metrics:
+        payload = json.dumps(data, indent=2, ensure_ascii=False, allow_nan=False)
+        tmp = path.with_suffix(".json.tmp")
+        tmp.write_text(payload + "\n", encoding="utf-8")
+        tmp.replace(path)
+        print(f"{perf_counter() - start:.2f} s  |  {path}")
+    else:
+        print(f"{perf_counter() - start:.2f} s  |  {out} ({args.lang}/{args.theme}/{args.fmt})")
 
 
 if __name__ == "__main__":

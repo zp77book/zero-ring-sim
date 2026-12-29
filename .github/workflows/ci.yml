@@ -62,7 +62,8 @@ jobs:
           from pathlib import Path
           out = Path(os.environ["RUNNER_TEMP"]) / "repro"
           data = json.loads((out / "simulation_metrics.json").read_text(encoding="utf-8"))
-          assert len(list(out.glob("fig*.png"))) == 5
+          assert len(list(out.glob("fig*.png"))) == 6
+          assert data["suran_signal_forensics"]["ch84_expansion_joint"]["steel_false_triggers_aligned"] == 0
           assert data["operating_envelope"]["total_cells"] == 3 * 56 * 21
           assert data["jeddah_baseline"]["lane_departed"]
           assert data["cup37_signal"]["fast_filter_delay_ms"] < 8

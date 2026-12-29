@@ -90,7 +90,7 @@
     "attenuation_db": 36.2338428567003,
     "fast_filter_delay_ms": 3.2928661482144017,
     "envelope_delay_ms": 56.26680780666977,
-    "replay_steady_force_p2p_N": 0.07833090267589649,
+    "replay_steady_force_p2p_N": 0.0783309026758845,
     "replay_spilled": false
   },
   "jeddah_zero_ring": {
@@ -713,6 +713,95 @@
         "wind_magnitude_ms": 34.0,
         "wind_kind": "base",
         "model": "jeddah_storm"
+      }
+    }
+  },
+  "suran_signal_forensics": {
+    "ch84_expansion_joint": {
+      "fs_hz": 1000.0,
+      "v0_kph": 110.0,
+      "event_time_s": 0.8,
+      "wheel_filter_delay_ms": 8.073,
+      "naive_susp_filter_delay_ms": 108.279,
+      "aligned_susp_filter_delay_ms": 11.829,
+      "causal_phase_lag_ms": 100.206,
+      "aligned_compensation_samples": 4,
+      "aligned_residual_lag_ms": 0.244,
+      "steel_false_brake_naive_s": 0.4,
+      "steel_false_brake_aligned_s": 0.0,
+      "steel_false_triggers_naive": 1,
+      "steel_false_triggers_aligned": 0,
+      "thin_ice_detect_latency_naive_ms": 32.0,
+      "thin_ice_detect_latency_aligned_ms": 57.0,
+      "canon_context": {
+        "chapter": 84,
+        "discarded_validation_km": 8600,
+        "shadow_validation_km": 100000,
+        "shadow_early_warnings": 412,
+        "shadow_false_triggers": 0
+      }
+    },
+    "ch89_kumtag_blind_classification": {
+      "v0_kph": 150.0,
+      "ambient_temp_c": 3.0,
+      "n_traces": 10,
+      "n_black_ice": 5,
+      "n_shifting_sand": 5,
+      "wheel_speed_only": {
+        "name": "wheel_speed_only",
+        "correct": 6,
+        "total": 10,
+        "misclassified": 4,
+        "accuracy": 0.6,
+        "confusion_matrix": {
+          "tp_shifting_sand": 3,
+          "tn_black_ice": 3,
+          "fp_ice_as_sand": 2,
+          "fn_sand_as_ice": 2
+        }
+      },
+      "wheel_plus_suspension": {
+        "name": "wheel_plus_suspension",
+        "correct": 10,
+        "total": 10,
+        "misclassified": 0,
+        "accuracy": 1.0,
+        "confusion_matrix": {
+          "tp_shifting_sand": 5,
+          "tn_black_ice": 5,
+          "fp_ice_as_sand": 0,
+          "fn_sand_as_ice": 0
+        }
+      },
+      "full_fusion_with_thermal": {
+        "name": "full_fusion_with_thermal",
+        "correct": 10,
+        "total": 10,
+        "misclassified": 0,
+        "accuracy": 1.0,
+        "confusion_matrix": {
+          "tp_shifting_sand": 5,
+          "tn_black_ice": 5,
+          "fp_ice_as_sand": 0,
+          "fn_sand_as_ice": 0
+        }
+      },
+      "feature_separation": {
+        "black_ice_susp_hf_rms_mean_mm": 0.308,
+        "shifting_sand_susp_hf_rms_mean_mm": 2.601,
+        "black_ice_dtemp_05s_mean_c": -0.1,
+        "shifting_sand_dtemp_05s_mean_c": 0.2963,
+        "shifting_sand_dtemp_3s_mean_c": 1.271
+      },
+      "disagreement_gate": {
+        "peak_disagreement": 0.8471,
+        "min_gated_torque_gain": 0.35,
+        "peak_abs_yaw_ungated_rad_s": 0.1954,
+        "peak_abs_yaw_gated_rad_s": 0.109,
+        "peak_abs_y_ungated_m": 1.9105,
+        "peak_abs_y_gated_m": 1.0636,
+        "ungated_ditch_departure": true,
+        "gated_ditch_departure": false
       }
     }
   }

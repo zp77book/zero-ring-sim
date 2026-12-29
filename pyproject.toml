@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "zero-ring-sim"
-version = "4.0.1"
+version = "4.1.0"
 description = "Official open-source dynamics & control simulation suite for ZERO-POINT (《零点》) — Jingxing Zero-Point Racing (#77)"
 readme = "README.md"
 license = {text = "MIT"}
@@ -38,6 +38,7 @@ dependencies = [
 
 [project.scripts]
 zero-ring-sim = "zero_ring_sim.cli:main"
+zero-ring-benchmark = "zero_ring_sim.benchmark:cli_main"
 
 [project.optional-dependencies]
 notebooks = [

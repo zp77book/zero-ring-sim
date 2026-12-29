@@ -64,13 +64,16 @@ def test_script_end_to_end_and_selective_update(tmp_path):
     summary = tmp_path / "simulation_metrics.json"
     metrics = json.loads(summary.read_text(encoding="utf-8"))
     pngs = sorted(tmp_path.glob("fig*.png"))
-    assert len(pngs) == 5
+    assert len(pngs) == 6
     for index, path in enumerate(pngs, 1):
         assert path.name.startswith(f"fig{index:02}_")
         assert path.read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert metrics["finland_over_limit"]["lane_departed"]
     assert not metrics["jeddah_zero_ring"]["lane_departed"]
     assert metrics["jeddah_over_limit"]["boundary_alarm_triggered"]
+    forensics = metrics["suran_signal_forensics"]
+    assert forensics["ch84_expansion_joint"]["steel_false_triggers_aligned"] == 0
+    assert forensics["ch89_kumtag_blind_classification"]["wheel_plus_suspension"]["correct"] >= 9
     envelope = metrics["operating_envelope"]
     assert envelope["max_friction_violation_N"] < 1e-8
     assert envelope["integrated_trials"] == 2 * envelope["total_cells"]

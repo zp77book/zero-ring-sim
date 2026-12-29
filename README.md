@@ -10,19 +10,25 @@
 
 《零点（ZERO-POINT）》官方开源仿真仓库 · Official engineering companion to *ZERO-POINT*
 
-[English](#english) · [中文](#中文) · [Quickstart](#quickstart) · [Results](#results) · [Notebooks](#notebooks) · [ZP-TR-01](docs/ZP-TR-01_Technical_Report.md) · [JSON](figures/simulation_metrics.json)
+[English](#english) · [中文](#中文) · [Lineage](#why-this-companion-repository-exists--缘起与创作脉络) · [Benchmark](LEADERBOARD.md) · [Behind the Math](docs/Behind_the_Math_of_Car_No_77.md) · [Quickstart](#quickstart) · [Results](#results) · [Notebooks](#notebooks) · [ZP-TR-01](docs/ZP-TR-01_Technical_Report.md) · [JSON](figures/simulation_metrics.json)
 
 ## English
 
-After the right front fails, how much force can the other three tires still deliver? How tightly can a prosthetic hand hold a paper cup before the wall buckles? Five numerical experiments explore those limits. Each chart is regenerated from a time integration or a grid of paired integrations.
+After the right front fails, how much force can the other three tires still deliver? How tightly can a prosthetic hand hold a paper cup before the wall buckles? Why can an uncompensated causal filter mistake a wet bridge steel expansion joint for black ice — or confuse desert shifting sand with glazed ice? Six numerical experiments and an open control-law benchmark explore those limits. Each chart and scorecard is regenerated dynamically from real time-domain integration and causal DSP.
 
-**Version 4.0 (Dual-Core Digital Twin)** introduces `crates/zero-ring-core`, a single-source-of-truth 1000 Hz Rust physics kernel compiled to **both** a native Python extension (`PyO3` -> `zero_ring_sim._rust_core`) and a `111 KB` WebAssembly module (`wasm32-unknown-unknown`) powering the live F1 SIL laboratory at [zp77book.github.io/#lab](https://zp77book.github.io/#lab). All pure-Python reference implementations remain intact (`backend="python"`), achieving tight IEEE-754 agreement (`≤ 2.3e-14` on reported benchmark scalars; see [ZP-TR-01 §7](docs/ZP-TR-01_Technical_Report.md#7双核同源实现与跨端一致校验--dual-core-rustwasmpython-parity)) against Rust PyO3 and Browser WASM, while automated CI regression tests in `tests/test_rust_python_parity.py` intentionally enforce wider cross-platform assertion tolerances (`rel < 1e-4` on full time-series, `rel < 1e-3` on attenuation dB, `abs < 1e-6 s` on alarm times).
+**Version 4.1 (Dual-Core Digital Twin + Signal Forensics + Open Control Arena)** builds on `crates/zero-ring-core`, a single-source-of-truth 1000 Hz Rust physics kernel compiled to **both** a native Python extension (`PyO3` -> `zero_ring_sim._rust_core`) and a `111 KB` WebAssembly module (`wasm32-unknown-unknown`) powering the live F1 SIL laboratory at [zp77book.github.io/#lab](https://zp77book.github.io/#lab). All pure-Python reference implementations remain intact (`backend="python"`), achieving tight IEEE-754 agreement (`≤ 2.3e-14` on reported benchmark scalars; see [ZP-TR-01 §7](docs/ZP-TR-01_Technical_Report.md#7双核同源实现与跨端一致校验--dual-core-rustwasmpython-parity)) against Rust PyO3 and Browser WASM, while automated CI regression tests in `tests/test_rust_python_parity.py` intentionally enforce wider cross-platform assertion tolerances (`rel < 1e-4` on full time-series, `rel < 1e-3` on attenuation dB, `abs < 1e-6 s` on alarm times). Version 4.1 adds **Su Ran's 1000 Hz Signal Forensics** (`signal_forensics.py`, Figure 06, Notebook 03), the **Zero-Ring Open Control Benchmark v1.0** (`--benchmark` / `LEADERBOARD.md`), and the bilingual author's engineering errata essay ([`docs/Behind_the_Math_of_Car_No_77.md`](docs/Behind_the_Math_of_Car_No_77.md)).
 
 ## 中文
 
-右前轮失效后，剩下三条轮胎还有多少抓地力？仿生手要托住一杯温水，防滑和压瘪杯壁之间还差多少牛顿？五组实验保留成功和失败的轨迹，可以从原始状态量重新核算每个结果。
+右前轮失效后，剩下三条轮胎还有多少抓地力？仿生手要托住一杯温水，防滑和压瘪杯壁之间还差多少牛顿？因果低通滤波器的相位滞后为什么会让雨夜高架钢伸缩缝触发 `0.4 s` 误刹？六组实验与一套开放控制律打榜赛保留成功和失败的轨迹，可以从原始状态量与 1000 Hz 信号重新核算每个结果。
 
-**仓库 v4.0（双核数字孪生架构）** 引入单一真理源 Rust 物理内核 `crates/zero-ring-core`，一套 1000 Hz 代码同时编译为本地 Python 原生扩展（`PyO3` → `zero_ring_sim._rust_core`）与 `111 KB` 浏览器 WebAssembly 引擎（驱动官网 [zp77book.github.io/#lab](https://zp77book.github.io/#lab) 实时四轮极坐标摩擦圆与 2D 边界相图），同时完整保留可读性极高的纯 Python 参考源码（`backend="python"`）：默认基准标量三端实测相对误差 `≤ 2.3e-14`（详见 [ZP-TR-01 第 7 节](docs/ZP-TR-01_Technical_Report.md)），而自动化回归套件 `tests/test_rust_python_parity.py` 为兼容不同平台/架构与数学库舍入差异有意放宽断言容差（全轨迹 `rel < 1e-4`、串扰衰减 dB `rel < 1e-3`、告警时刻 `abs < 1e-6 s`）。
+**仓库 v4.1（双核数字孪生 ＋ 信号取证 ＋ 开放控制律基准）** 以单一真理源 Rust 物理内核 `crates/zero-ring-core` 为基座，一套 1000 Hz 代码同时编译为本地 Python 原生扩展（`PyO3` → `zero_ring_sim._rust_core`）与 `111 KB` 浏览器 WebAssembly 引擎（驱动官网 [zp77book.github.io/#lab](https://zp77book.github.io/#lab) 实时四轮极坐标摩擦圆与 2D 边界相图），同时完整保留可读性极高的纯 Python 参考源码（`backend="python"`）：默认基准标量三端实测相对误差 `≤ 2.3e-14`（详见 [ZP-TR-01 第 7 节](docs/ZP-TR-01_Technical_Report.md)），而自动化回归套件 `tests/test_rust_python_parity.py` 为兼容不同平台/架构与数学库舍入差异有意放宽断言容差（全轨迹 `rel < 1e-4`、串扰衰减 dB `rel < 1e-3`、告警时刻 `abs < 1e-6 s`）。v4.1 新增**苏然 1000 Hz 信号取证模块**（`signal_forensics.py`、图 06、Notebook 03）、**Zero-Ring 开放控制律基准与榜单**（`--benchmark` / [`LEADERBOARD.md`](LEADERBOARD.md)），以及双语作者工程勘误手记（[`docs/Behind_the_Math_of_Car_No_77.md`](docs/Behind_the_Math_of_Car_No_77.md)）。
+
+## Why This Companion Repository Exists · 缘起与创作脉络
+
+硬科幻与工程叙事里有一个克制而迷人的小传统：安迪·威尔（Andy Weir）在写《火星救援》之前先写了轨道力学计算程序，格雷格·伊根（Greg Egan）在《正交》（*Orthogonal*）正文之外把推导、图示和可复现说明放在桌面上供读者检验。本仓库只是向这个传统致敬的一次小小练习——小说正文把篇幅留给人物、情绪与赛段节奏，而正文之外的力学边界、失败红区、信号相位滞后与几次真实返工，都在这里用可运行的代码如实摊开。详见作者手记：[《77 号战车的工程勘误与计算手记 / Behind the Math of Car No. 77》](docs/Behind_the_Math_of_Car_No_77.md)。
+
+This repository is a modest nod to the hard-SF companion tradition exemplified by Andy Weir's orbital-mechanics code for *The Martian* and Greg Egan's physics notes and diagrams for *Orthogonal*. The novel itself stays focused on human pressure and pacing; outside the narrative, this repo puts the equations, failure zones, causal filter lags, and honest self-corrections on the table for anyone to verify or challenge. Read the bilingual author's notes in [`docs/Behind_the_Math_of_Car_No_77.md`](docs/Behind_the_Math_of_Car_No_77.md).
 
 ## Architecture · 双核同源架构
 
@@ -58,13 +64,19 @@ zero-ring-sim --scenario jeddah --wind 34 --controller my_controller.py --export
 # Also callable via module entry point:
 python -m zero_ring_sim.cli --scenario jeddah --wind 34 --controller my_controller.py --export-telemetry my_run.zptel.json
 
-# 3. Run Rust vs Pure Python regression parity suite (benchmark scalars <= 2.3e-14; CI uses wider cross-platform tolerances)
+# 3. Run the Zero-Ring Open Control Benchmark v1.0 (human or AI-authored controllers welcome!)
+python -m zero_ring_sim.cli --benchmark
+python -m zero_ring_sim.cli --benchmark --controller examples/custom_controller.py --json my_score.json
+# Or via the dedicated CLI entrypoint:
+zero-ring-benchmark --controller examples/custom_controller.py
+
+# 4. Run Rust vs Pure Python regression parity suite (benchmark scalars <= 2.3e-14; CI uses wider cross-platform tolerances)
 pytest -v tests/test_rust_python_parity.py
 ```
 
-把生成的 `.zptel.json` 直接拖进 [https://zp77book.github.io/#lab](https://zp77book.github.io/#lab) 底部黑匣子区，或点击官网的「启动真 Python 魔改沙盒 (Pyodide)」在浏览器里直接改写 Python 实时对比。
+把生成的 `.zptel.json` 直接拖进 [https://zp77book.github.io/#lab](https://zp77book.github.io/#lab) 底部黑匣子区，或点击官网的「启动真 Python 魔改沙盒 (Pyodide)」在浏览器里直接改写 Python 实时对比。欢迎在 [`LEADERBOARD.md`](LEADERBOARD.md) 查看徐教授 / 周院士物理红线闸门与三步打榜指南。
 
-Drag any exported `.zptel.json` into [https://zp77book.github.io/#lab](https://zp77book.github.io/#lab) (100% local, zero upload) — or launch the on-demand Pyodide Live Python Sandbox right in the browser to race against the official Rust/WASM ghost car.
+Drag any exported `.zptel.json` into [https://zp77book.github.io/#lab](https://zp77book.github.io/#lab) (100% local, zero upload), launch the on-demand Pyodide Live Python Sandbox in the browser, or submit your single-file controller to [`LEADERBOARD.md`](LEADERBOARD.md) under Professor Xu / Academician Zhou's hard physical DQ gates.
 
 ## Quickstart
 
@@ -80,16 +92,16 @@ Use a fresh virtual environment with standard CPython 3.10+. Choose an asset for
 | Windows x64 | `win_amd64.whl` |
 | macOS Intel / Apple Silicon | `macosx…x86_64.whl` / `macosx…arm64.whl` |
 
-安装 [v4.0.1](https://github.com/zp77book/zero-ring-sim/releases/tag/v4.0.1) 时，Windows x64 用户可任选下列一条命令。Linux 和 macOS 用户请复制对应平台的 Wheel 链接。
+安装 [v4.1.0](https://github.com/zp77book/zero-ring-sim/releases/tag/v4.1.0) 时，Windows x64 用户可任选下列一条命令。Linux 和 macOS 用户请复制对应平台的 Wheel 链接。
 
-For v4.0.1 on Windows x64, choose **one** command below. On Linux or macOS, use the matching wheel URL from the release.
+For v4.1.0 on Windows x64, choose **one** command below. On Linux or macOS, use the matching wheel URL from the release.
 
 ```bash
 # Local download
-python -m pip install --only-binary=:all: ./zero_ring_sim-4.0.1-cp310-abi3-win_amd64.whl
+python -m pip install --only-binary=:all: ./zero_ring_sim-4.1.0-cp310-abi3-win_amd64.whl
 
 # Direct release URL
-python -m pip install --only-binary=:all: "https://github.com/zp77book/zero-ring-sim/releases/download/v4.0.1/zero_ring_sim-4.0.1-cp310-abi3-win_amd64.whl"
+python -m pip install --only-binary=:all: "https://github.com/zp77book/zero-ring-sim/releases/download/v4.1.0/zero_ring_sim-4.1.0-cp310-abi3-win_amd64.whl"
 ```
 
 验证原生后端并运行一次仿真。Verify the native backend and run a scenario.
@@ -129,13 +141,17 @@ maturin develop --release --manifest-path crates/zero-ring-core/Cargo.toml --fea
 ```bash
 zero-ring-sim --scenario jeddah --output-dir figures
 python scripts/run_all.py --scenario cup37
+
+# Export English technical edition, white-paper print theme, or SVG/PDF vector figures
+python scripts/run_all.py --lang en --output-dir figures/en --no-metrics
+python scripts/run_all.py --scenario all --theme print --format svg --output-dir figures_svg --no-metrics
 ```
 
-`--scenario` accepts `all` (default), `jiading`, `finland`, `cup37`, `jeddah` and `envelope`. The installed CLI defaults to `./figures`. The script defaults to the repository’s `figures/` directory. A single scenario updates its PNG and its own JSON entries. A full run replaces the metrics archive.
+`--scenario` accepts `all` (default), `jiading`, `finland`, `cup37`, `jeddah`, `envelope` and `forensics`. Figures support `--lang zh|en` (default `zh` Chinese showcase + English `#77` archive header), `--theme dark|print` (deep carbon `#0D1117` or white-paper print edition), `--format png|svg|pdf`, and `--no-metrics`. Pass `--benchmark` to run the 3-task Zero-Ring Open Control Benchmark. The installed CLI defaults to `./figures`. The script defaults to the repository’s `figures/` directory. A single scenario updates its figure and its own JSON entries. A full run replaces the metrics archive.
 
 ## Results
 
-**默认参数下的数值结果 · Simulated results**　[原始指标 / Machine-readable metrics](figures/simulation_metrics.json)
+**默认参数下的数值结果 · Simulated results**　[原始指标 / Machine-readable metrics](figures/simulation_metrics.json) · [English Technical Figures (`figures/en/`)](figures/en/)
 
 | Experiment · 实验 | Conditions · 输入 | Reference · 对照 | Computed result · 结果 |
 | --- | --- | --- | --- |
@@ -144,6 +160,7 @@ python scripts/run_all.py --scenario cup37
 | [03 Cup 37](#03-cup-37) | 225 mL · 9 mm freeboard | 开环溢出 / open-loop spill | **0.0783 N** peak-to-peak, 3.551 mm rise, no spill |
 | [04 Jeddah](#04-jeddah) | 120 km/h · μ = 0.48 · 34 m/s | 人工修正 / driver peak 5.2251 m | 峰值 / peak **0.1078 m**, final 0.0118 m |
 | [05 Operating envelope](#05-operating-envelope) | 3 winds × 56 μ × 21 speeds | 3,528 paired cases | **2,241** stable · **250** decel and settle · **1,037** outside |
+| [06 Su Ran signal forensics](#06-su-ran-signal-forensics) | 1000 Hz Ch. 84 joint + Ch. 89 10 blind traces | 0.40 s false brake · 6/10 wheel-only | **0** false brakes · **10/10** susp fusion · ditch prevented (`1.06 m`) |
 
 ### 01 Jiading
 
@@ -189,12 +206,23 @@ Grounded in Professor Xu’s Ch. 79 ward-corner inquiry (and the asymmetric conv
 
 ![适用边界 · Paired numerical sweeps at 0, 18 and 34 m/s](figures/fig05_operating_envelope_phase.png)
 
+### 06 Su Ran signal forensics
+
+[取证源码 / Signal forensics](src/zero_ring_sim/signal_forensics.py) · [交互实验 / Notebook 03](notebooks/03_suran_signal_forensics.ipynb)
+
+对应第 84 章雨夜高架桥钢伸缩缝误触发（作废 `8,600 km` 验证里程后完成 `100,000 km` 影子验证、`412` 次预警、`0` 次误触发）与第 89 章库姆塔格沙漠 `150 km/h`、`3 °C` 冲入流沙的 10 条脱敏盲测：未做相位补偿的因果低通滤波器在悬架通道上引入约 `100.2 ms` 群延迟，使钢伸缩缝触发 `0.40 s` 误刹；苏然采用匹配延迟对齐后实现 `0` 次误刹并在 `57.0 ms` 内稳定检出真薄冰。在 10 条脱敏盲测轨迹上，仅靠轮速的留一法分类准确率仅 `6/10`（`4/10` 误判，呼应彭驰的 `4/10` 失手），加入悬架行程高频垂向激励（15–95 Hz）后实时准确率跃升至 `10/10`，通道冲突降权门控将失控冲沟偏移从 `1.91 m` 压回 `1.06 m`。
+
+Reproduces Su Ran's Ch. 84 wet-bridge steel expansion joint audit (`100.2 ms` uncompensated causal filter lag causing a `0.40 s` false brake pulse, reduced to `0` false triggers via matched-delay alignment while detecting true thin ice in `57.0 ms`) and Ch. 89's 10 timestamp-stripped Kumtag Desert traces (`150 km/h`, `3 °C`): wheel-speed-only leave-one-out accuracy is `6/10` (`4/10` misclassified, mirroring Peng Chi's miss), whereas adding suspension-travel high-frequency vertical excitation yields `10/10` real-time separation and disagreement-gated rear torque throttling prevents ditch departure (`1.91 m -> 1.06 m`).
+
+![苏然 1000 Hz 信号取证 · Ch. 84 phase-lag false-brake rejection & Ch. 89 blind sand-vs-ice forensics](figures/fig06_suran_signal_forensics.png)
+
 ## Notebooks
 
-两个文件都已嵌入运行结果。Open on GitHub or run `jupyter lab` after the full installation.
+三个文件都已嵌入运行结果。Open on GitHub or run `jupyter lab` after the full installation.
 
 - [01 · Vehicle dynamics / 车辆动力学与边界](notebooks/01_zero_ring_vehicle_dynamics.ipynb) — 运行首个代码单元后，末尾沙盒可单独修改 `v0`、`mu`、`wind_ms`。Change the inputs and rerun the last cell for a fresh trajectory.
 - [02 · Cup 37 / 肌电与阻抗控制](notebooks/02_cup37_semg_impedance.ipynb) — 调整抬肩尖峰、震颤、注水比例和夹力。Inspect the injection, residual, timing and closed-loop replay.
+- [03 · Su Ran signal forensics / 苏然 1000 Hz 信号取证](notebooks/03_suran_signal_forensics.ipynb) — 调整因果滤波截止频率、延迟补偿样本数与流沙沙脊幅值，复现第 84 章误刹与第 89 章 10 条脱敏盲测。Adjust filter cutoffs, alignment delay, or sand-ridge amplitude interactively.
 
 ## Repository
 
@@ -207,16 +235,19 @@ zero-ring-sim/
 │   ├── cup37_control.py        sEMG and grasp · 纸杯
 │   ├── jeddah_storm.py         Crosswind and navigation · 吉达
 │   ├── operating_envelope.py   Paired parameter sweeps · 相图
+│   ├── signal_forensics.py     Su Ran Ch. 84 & Ch. 89 1000 Hz DSP forensics · 信号取证
+│   ├── benchmark.py            Zero-Ring Open Control Benchmark v1.0 & DQ referee · 打榜基准
 │   ├── controller_template.py  40-line moddable controller plugin · 魔改模板
 │   ├── telemetry.py            zptel/v1.0 black-box protocol · 黑匣子协议
 │   ├── plotting.py             300 dpi charts · 出图
 │   └── cli.py                  Installed command · 命令行
+├── LEADERBOARD.md              Open control-law benchmark rules & live scores · 开放控制律榜单
 ├── examples/                   custom_controller.py & jeddah_custom_40ms.zptel.json
 ├── scripts/run_all.py          Source-tree entry point
-├── notebooks/                  Executed experiments
-├── figures/                    PNGs and simulation_metrics.json
-├── docs/                       ZP-TR-01
-├── tests/                      Physics, Rust/Python parity, CLI
+├── notebooks/                  Executed experiments (01–03)
+├── figures/                    Declassified #77 archive PNGs (fig01–fig06), figures/en/, & simulation_metrics.json
+├── docs/                       ZP-TR-01 & Behind_the_Math_of_Car_No_77.md
+├── tests/                      Physics, Rust/Python parity, signal forensics, benchmark, CLI
 └── .github/workflows/ci.yml    Rust + Python 3.11/3.12 + Maturin CI
 ```
 

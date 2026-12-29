@@ -7,8 +7,8 @@ authors:
     given-names: "Shuo"
     affiliation: "Australian National University"
     orcid: "https://orcid.org/0009-0008-8039-6418"
-version: "4.0.1"
-date-released: "2026-12-22"
+version: "4.1.0"
+date-released: "2026-12-29"
 doi: "10.5281/zenodo.25485491"
 identifiers:
   - type: doi
@@ -27,15 +27,20 @@ abstract: >-
   Python extension (zero_ring_sim._rust_core) and a 111 KB WebAssembly module
   (wasm32-unknown-unknown), alongside readable pure-Python reference implementations
   verified to IEEE-754 three-way numerical parity (< 1e-13 relative error across PyO3,
-  Browser WASM, and pure Python). Covers five reproducible numerical benchmarks:
-  planar 3-DOF plus 4-wheel rotational nonlinear vehicle dynamics with combined-slip
-  Pacejka friction-circle constraints and fault-tolerant inboard electric torque vectoring
-  (Jiading 160 km/h and Finland 140 km/h physical boundary saturation), Jeddah 34 m/s
-  black-storm crosswind degradation and 32 km dead-reckoning navigation, a 3,528-cell
-  paired 2D operating-envelope phase diagram (7,056 integrated trials across 0/18/34 m/s
-  crosswinds), a bidirectional zptel/v1.0 black-box telemetry protocol with a 40-line
-  moddable controller plugin interface, and the Cup #37 5-finger sEMG-impedance bionic
-  hand force-control benchmark for thin-wall paper cup manipulation.
+  Browser WASM, and pure Python). Covers six reproducible numerical benchmarks plus an
+  open control-law benchmark arena: planar 3-DOF plus 4-wheel rotational nonlinear
+  vehicle dynamics with combined-slip Pacejka friction-circle constraints and
+  fault-tolerant inboard electric torque vectoring (Jiading 160 km/h and Finland
+  140 km/h physical boundary saturation), Jeddah 34 m/s black-storm crosswind
+  degradation and 32 km dead-reckoning navigation, a 3,528-cell paired 2D
+  operating-envelope phase diagram (7,056 integrated trials across 0/18/34 m/s
+  crosswinds), Su Ran's 1000 Hz causal signal forensics (Ch. 84 wet-bridge expansion
+  joint phase-lag false-brake rejection and Ch. 89 Kumtag Desert black-ice vs.
+  shifting-sand blind classification with disagreement-gated torque authority), a
+  bidirectional zptel/v1.0 black-box telemetry protocol with a 40-line moddable
+  controller plugin interface and deterministic 3-task open control benchmark under
+  hard physical DQ gates, and the Cup #37 5-finger sEMG-impedance bionic hand
+  force-control benchmark for thin-wall paper cup manipulation.
 keywords:
   - "vehicle-dynamics"
   - "torque-vectoring"
