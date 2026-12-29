@@ -9,7 +9,7 @@
 
 写《零点（ZERO-POINT）》之前，我一直很偏爱硬科幻与工程文学里的一个老传统：安迪·威尔（Andy Weir）在写《火星救援》之前，先自己写了一套计算霍曼转移与低推力轨道的程序；格雷格·伊根（Greg Egan）在写《正交》（*Orthogonal*）三部曲时，在正文之外把完整的物理推导、黎曼几何图示和开源说明直接摆在读者面前。
 
-这么做不是为了把小说写得像教科书——恰恰相反，**正文应该把空间留给人的体温、呼吸、犹疑与赛段节奏**，而所有经得起推敲的方程、会撞墙的边界、以及算错又返工的草稿，都应该大大方方地摊在正文外面的桌子上，让任何愿意动手验证的读者、控制工程专业的学生，或者 AI 编程助手，都可以用 `pytest` 亲手把它跑一遍、挑一次刺。
+**正文应该把空间留给人的体温、呼吸、犹疑与赛段节奏**，而所有经得起推敲的方程、会撞墙的边界、以及算错又返工的草稿，都应该大大方方地摊在正文外面的桌子上，让任何愿意动手验证的读者、控制工程专业的学生，或者 AI 编程助手，都可以用 `pytest` 亲手把它跑一遍、挑一次刺。
 
 Before writing *ZERO-POINT (《零点》)*, I admired a quiet tradition in hard science fiction: Andy Weir writing an orbital-mechanics simulator for *The Martian*, and Greg Egan publishing full companion physics notes and diagrams alongside *Orthogonal*. The point is never to turn a novel into a textbook. Rather, the story belongs to human pacing, pressure, and doubt — while the equations, failure envelopes, and messy self-corrections belong on an open table outside the text, where any reader, student, or coding agent can run the math and challenge every assumption.
 
@@ -68,7 +68,7 @@ The real turning point of Chapters 78–89 is not making the controller faster, 
 
 ## 二、虚构向戏剧妥协的边界 / Where Fiction Bends Physics
 
-诚实的工程附记必须同样写清楚**哪些地方为了戏剧张力把现实 2026 年的工程极限拉宽了一截**：
+**哪些地方为了艺术效果把现实 2026 年的工程拉高了**：
 
 | 情节或设定 / Narrative Element | 小说中的处理 / In the Novel | 现实 2026 工程边界 / Real-World 2026 Engineering Limit |
 | :--- | :--- | :--- |
@@ -80,7 +80,7 @@ The real turning point of Chapters 78–89 is not making the controller faster, 
 
 ## 三、来挑战 77 号的控制律 / Fork, Break, and Challenge the Models
 
-这个仓库最欢迎的事情，就是读者、高校控制课学生和 AI 编程助手把它拆开、改坏、或者写出比默认 `zero_ring_reference` 得分更高的控制律：
+这个仓库欢迎，就是读者、高校控制课学生和 AI 编程助手把它拆开、改坏、或者写出比默认 `zero_ring_reference` 得分更高的控制律：
 
 - **交互沙盒实验（Notebooks 01–03）**：
   - [01 · 车辆动力学与边界](../notebooks/01_zero_ring_vehicle_dynamics.ipynb)
