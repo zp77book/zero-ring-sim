@@ -46,9 +46,9 @@ An early outline included an emergency gravel-stage ABS repair scene. Checking b
 | 车组 / Crew | 发车时刻 Start | 冲线时刻 Finish | 赛段结构 / Stage Breakdown | SS14 成绩 Stage Time | 与前 13 赛段储蓄核算 / Overall Bank |
 | :--- | :---: | :---: | :--- | :---: | :--- |
 | **Stenberg（斯滕伯格）** | `14:35:00` | `15:03:28` | `22 km` 晴朗路面（`12:00`）＋ `10 km` 风暴边缘（`16:28`） | **`28:28`** | SS14 追回 **`+64 s`** |
-| **Jingxing #77（徐越 / 罗骁）** | `14:45:00` | `15:14:32` | `29 km` 深入风暴核心；`26:38`（距终点 `2,600 m`）右前爆胎，缺气保用/轮毂硬撑 `2,500 m`，`29:29`（距终点 `100 m`）轮毂断裂 | **`29:32`** | SS1–SS13 领先储蓄 `72 s` − SS14 净输 `64 s` ＝ **总成绩险胜 `8 s`** |
+| **Jingxing #77（徐越 / 周明川）** | `14:45:00` | `15:14:32` | `29 km` 深入风暴核心；`26:38`（距终点 `2,600 m`）右前爆胎，缺气保用/轮毂硬撑 `2,500 m`，`29:29`（距终点 `100 m`）轮毂断裂 | **`29:32`** | SS1–SS13 领先储蓄 `72 s` − SS14 净输 `64 s` ＝ **总成绩险胜 `8 s`** |
 
-这个重算还意外接通了全书首尾最深的一道结构镜像——**第 19 章龙游雨雾赛段**，徐越与罗骁在无视线状态下盲开 `1.8 km` 用时 `1m55s`，赛段净输 `35 s` 才勉强守住 `P2`；到了终点吉达 SS14，77 号同样没有靠「神迹反超」，而是靠前十三赛段攒下的 `72 s` 银行本金，在单段净输 `64 s` 之后，以 `8 s` 的微弱余量把总冠军拖过终点线。
+这个重算还意外接通了全书首尾最深的一道结构镜像——**第 19 章龙游雨雾赛段**，徐越与沈默在无视线状态下盲开 `1.8 km` 用时 `1m55s`，赛段净输 `35 s` 才勉强守住 `P2`；到了终点吉达 SS14，77 号同样没有靠「神迹反超」，而是靠前十三赛段攒下的 `72 s` 银行本金，在单段净输 `64 s` 之后，以 `8 s` 的微弱余量把总冠军拖过终点线。
 
 In an early draft I carelessly estimated rival Stenberg's SS14 stage time around `30:00`. Putting the 10-minute start interval (`14:35:00` vs. `14:45:00`) and the advancing storm front on one timeline proved that Stenberg ran the first `22 km` in clean air (`12:00`) and only `10 km` in the storm edge (`16:28`), finishing at `15:03:28` (`28:28`). Car `#77` started into the storm core (`29 km`), suffered a right-front puncture at `26:38` (`2,600 m` from the finish), ran `2,500 m` on run-flat/rim, cracked the rim at `29:29` (`100 m` out), and crossed at `15:14:32` (`29:32`) — losing **`64 s`** on SS14 to win overall by **`8 s`** out of its **`72 s`** SS1–SS13 bank. That recalculation forged a clean structural mirror with Chapter 19 in Longyou (`1.8 km` blind drive in `1m55s`, conceding `35 s` to hold `P2`).
 
